@@ -30,11 +30,7 @@
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC",sans-serif;line-height:1.65;-webkit-font-smoothing:antialiased}
 .wrap{max-width:880px;margin:0 auto;padding:0 20px;width:100%;min-width:0}
-header.site{position:sticky;top:0;z-index:10;background:rgba(10,10,11,.92);border-bottom:1px solid var(--border)}
-header.site .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:12px;padding-bottom:12px}
-.brand{display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:var(--text)}
-.brand img{width:30px;height:30px;border-radius:22%;flex:none}
-.brand span{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dawn-header__brand span{font-weight:700;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .headlinks{display:flex;align-items:center;gap:10px;flex:none}
 .headlinks a{color:var(--muted);text-decoration:none;font-size:14px}
 .headlinks a:hover{color:var(--text)}
@@ -59,10 +55,6 @@ li b,section p b{color:var(--text)}
 .card p{font-size:15px}
 .card a{color:var(--accent);text-decoration:none;font-weight:600}
 blockquote{border-left:3px solid var(--accent);padding:4px 0 4px 16px;margin:14px 0;color:var(--text);font-size:17px;overflow-wrap:break-word}
-footer.site{border-top:1px solid var(--border);padding:30px 0 44px;margin-top:20px}
-footer.site .wrap{display:flex;flex-direction:column;gap:8px}
-footer.site a{color:var(--muted);text-decoration:none}
-footer.site a:hover{color:var(--text)}
 .footbrand{display:flex;align-items:center;gap:8px;color:var(--text);font-weight:600}
 .footbrand img{width:22px;height:22px;border-radius:22%}
 .small{font-size:13px;color:var(--muted)}
@@ -74,12 +66,41 @@ html[lang="zh-Hant"] span[data-lang="en"]{display:none}
 span[data-lang="zh"]{display:none}
 </style>
   <link rel="canonical" href="https://openlanguage.dawnstudio.app/">
+<!--dawn-chrome:style-->
+<style data-dawn-chrome="style" data-v="1">
+header.dawn-header[data-dawn-chrome],footer.dawn-footer[data-dawn-chrome]{box-sizing:border-box;display:block;position:relative;width:100%;max-width:none;min-height:0;margin:0;padding:14px var(--dawn-pad,20px);background:var(--dawn-bg,transparent);color:inherit;font:inherit;border:0;flex:none}
+header.dawn-header[data-dawn-chrome]{margin-bottom:var(--dawn-gap,0);border-bottom:1px solid var(--dawn-line,color-mix(in srgb,currentColor 14%,transparent))}
+header.dawn-header--fixed[data-dawn-chrome]{position:fixed;top:0;left:0;right:0;z-index:50;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+header.dawn-header--sticky[data-dawn-chrome]{position:sticky;top:0;z-index:50;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.dawn-header__inner,.dawn-footer__inner{max-width:var(--dawn-max,1080px);margin:0 auto}
+.dawn-header__inner{display:flex;align-items:center;flex-wrap:wrap;gap:10px 22px;min-height:44px}
+.dawn-header[data-dawn-chrome] .dawn-header__brand{display:inline-flex;align-items:center;gap:10px;margin-right:auto;color:inherit;font-weight:800;letter-spacing:.02em;text-decoration:none;white-space:nowrap}
+.dawn-header__brand img{width:32px;height:32px;border-radius:8px;flex:none}
+.dawn-header__nav{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0}
+.dawn-header[data-dawn-chrome] .dawn-header__nav a{color:inherit;opacity:.75;font-weight:600;text-decoration:none;white-space:nowrap}
+.dawn-header[data-dawn-chrome] .dawn-header__nav a:hover,.dawn-header[data-dawn-chrome] .dawn-header__nav a:focus-visible{opacity:1;color:var(--dawn-accent,inherit)}
+.dawn-header__actions{display:flex;align-items:center;gap:8px}
+@media (max-width:640px){.dawn-header__nav{order:3;width:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}}
+footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bottom:40px;border-top:1px solid var(--dawn-line,color-mix(in srgb,currentColor 14%,transparent));font-size:.875rem;line-height:1.6}
+.dawn-footer__inner{display:flex;flex-direction:column;gap:10px}
+.dawn-footer[data-dawn-chrome] p{margin:0;color:inherit}
+.dawn-footer__links,.dawn-footer__fleet{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;padding:0}
+.dawn-footer[data-dawn-chrome] a{color:inherit;opacity:.75;text-decoration:none}
+.dawn-footer[data-dawn-chrome] a:hover,.dawn-footer[data-dawn-chrome] a:focus-visible{opacity:1;color:var(--dawn-accent,inherit)}
+.dawn-footer[data-dawn-chrome] .dawn-footer__fleet a:first-child{font-weight:700;opacity:.9}
+.dawn-footer[data-dawn-chrome] .dawn-footer__legal{opacity:.6}
+</style>
+<!--/dawn-chrome:style-->
 </head>
 <body>
-<header class="site"><div class="wrap">
-<a class="brand" href="/"><img src="/favicon-32.png" alt="OpenLanguage logo"><span>OpenLanguage</span></a>
-<div class="headlinks"><a href="https://dawnstudio.app/">Dawn Studio</a><button class="langbtn" onclick="setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')">繁中</button></div>
-</div></header>
+<!--dawn-chrome:header-->
+<header class="dawn-header" data-dawn-chrome="header" style="--dawn-accent:#f5c86b;--dawn-max:840px">
+  <div class="dawn-header__inner">
+    <a class="dawn-header__brand" href="/" aria-label="OpenLanguage home"><img src="/favicon-32.png" alt="" width="32" height="32"><span>OpenLanguage</span></a>
+    <div class="dawn-header__actions"><button class="langbtn" onclick="setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')">繁中</button></div>
+  </div>
+</header>
+<!--/dawn-chrome:header-->
 <main class="wrap">
 <div class="hero">
 <div class="kicker">Dawn Studio</div>
@@ -110,12 +131,16 @@ span[data-lang="zh"]{display:none}
 <li><b>地球上所有語言</b> — 任意來源 → 目標語言配對、自選歌曲、跨年代聲音。</li>
 </ol></div></section>
 </main>
-<footer class="site"><div class="wrap">
-<div class="footbrand"><img src="/favicon-32.png" alt=""> OpenLanguage</div>
-<div class="small"><span data-lang="en">Founded 2026-11-19 · A Dawn Studio product · Family: OpenMusic + OpenTeacher (OpenSchool)</span><span data-lang="zh">2026-11-19 創立 · Dawn Studio 產品 · 家族：OpenMusic + OpenTeacher（OpenSchool）</span></div>
-<div class="small"><a href="https://dawnstudio.app/">dawnstudio.app</a> · <a href="https://openschool.dawnstudio.app/">OpenSchool</a> · <a href="https://openteacher.dawnstudio.app/">OpenTeacher</a> · <a href="https://openmusic.dawnstudio.app/">OpenMusic</a></div>
-<div class="small">© 2026 Dawn Studio · No trackers on this page.</div>
-</div></footer>
+<!--dawn-chrome:footer-->
+<footer class="dawn-footer" data-dawn-chrome="footer" style="--dawn-accent:#f5c86b;--dawn-max:840px">
+  <div class="dawn-footer__inner">
+    <p class="dawn-footer__product"><strong>OpenLanguage</strong> · <span data-lang="en">Founded 2026-11-19 · A Dawn Studio product · Family: OpenMusic + OpenTeacher (OpenSchool)</span><span data-lang="zh">2026-11-19 創立 · Dawn Studio 產品 · 家族：OpenMusic + OpenTeacher（OpenSchool）</span></p>
+    <nav class="dawn-footer__links" aria-label="OpenLanguage"><a href="https://openschool.dawnstudio.app/">OpenSchool</a><a href="https://openteacher.dawnstudio.app/">OpenTeacher</a><a href="https://openmusic.dawnstudio.app/">OpenMusic</a></nav>
+    <nav class="dawn-footer__fleet" aria-label="Dawn Studio"><a href="https://dawnstudio.app/">Dawn Studio</a><a href="https://dawnstudio.app/apps">Apps</a><a href="https://dawnstudio.app/games">Games</a><a href="https://dawnstudio.app/open">Open Series</a><a href="https://dawnstudio.app/blog">Blog</a><a href="https://dawnstudio.app/changelog">Changelog</a><a href="https://dawnstudio.app/privacy">Privacy</a></nav>
+    <p class="dawn-footer__legal">© 2026 Dawn Studio · Built in the open by one human + AI</p>
+  </div>
+</footer>
+<!--/dawn-chrome:footer-->
 <script>
 function setLang(l){document.documentElement.lang=(l==='zh'?'zh-Hant':'en');try{localStorage.setItem('lang',l)}catch(e){}document.querySelectorAll('.langbtn').forEach(b=>b.textContent=(l==='zh'?'EN':'繁中'));}
 (function(){var l='en';try{l=localStorage.getItem('lang')||((navigator.language||'').toLowerCase().indexOf('zh')===0?'zh':'en')}catch(e){}setLang(l);})();

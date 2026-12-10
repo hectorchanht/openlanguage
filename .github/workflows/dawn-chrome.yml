@@ -1,0 +1,14 @@
+name: dawn-chrome
+# The ONE shared Dawn header/footer: fails when this repo's chrome drifts from
+# https://dawnstudio.app/lib/dawn-chrome/v1/dawn-chrome.mjs (fetched, never vendored).
+on: [push, pull_request]
+jobs:
+  chrome:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Dawn Chrome check (shared header/footer, fetched from dawnstudio.app)
+        run: node scripts/dawn-chrome.mjs check

@@ -1,0 +1,33 @@
+{
+  "$schema-note": "Props for the ONE shared Dawn chrome (https://dawnstudio.app/lib/dawn-chrome/v1/dawn-chrome.mjs). Edit here, then `node scripts/dawn-chrome.mjs sync`; CI runs `check`.",
+  "brand": {
+    "name": "OpenLanguage",
+    "logo": "/favicon-32.png",
+    "href": "/"
+  },
+  "accent": "#f5c86b",
+  "maxWidth": "840px",
+  "header": {
+    "actions": "<button class=\"langbtn\" onclick=\"setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')\">繁中</button>"
+  },
+  "footer": {
+    "links": [
+      {
+        "href": "https://openschool.dawnstudio.app/",
+        "label": "OpenSchool"
+      },
+      {
+        "href": "https://openteacher.dawnstudio.app/",
+        "label": "OpenTeacher"
+      },
+      {
+        "href": "https://openmusic.dawnstudio.app/",
+        "label": "OpenMusic"
+      }
+    ],
+    "tagline": "<strong>OpenLanguage</strong> · <span data-lang=\"en\">Founded 2026-11-19 · A Dawn Studio product · Family: OpenMusic + OpenTeacher (OpenSchool)</span><span data-lang=\"zh\">2026-11-19 創立 · Dawn Studio 產品 · 家族：OpenMusic + OpenTeacher（OpenSchool）</span>"
+  },
+  "pages": [
+    "index.html"
+  ]
+}
