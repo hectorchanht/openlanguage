@@ -47,11 +47,18 @@ function el(attrs = {}, parent = null) {
   };
 }
 
-function page({ storage = {}, brokenStorage = false, language = 'en-US', dnt = null, scripts = [LANG_JS, DA_JS] } = {}) {
+function page({ storage = {}, brokenStorage = false, language = 'en-US', dnt = null, scripts = [LANG_JS, DA_JS], width = 1280, beacon = 'ok', uuid = true } = {}) {
   const listeners = { window: {}, document: {} };
   const on = (bag) => (type, fn) => { (bag[type] ||= []).push(fn); };
   const buttons = [{ textContent: '繁中' }];
   const beacons = [];
+  const fetches = [];
+  const timers = [];
+  let clock = 0; // ms added to the real time, see tick()
+  class FakeDate extends Date {
+    constructor(...a) { super(...(a.length ? a : [Date.now() + clock])); }
+    static now() { return Date.now() + clock; }
+  }
   const document = {
     documentElement: { lang: 'en' },
     visibilityState: 'visible',
@@ -66,21 +73,28 @@ function page({ storage = {}, brokenStorage = false, language = 'en-US', dnt = n
     navigator: {
       language,
       doNotTrack: dnt,
-      sendBeacon: (url, blob) => { beacons.push({ url, blob }); return true; },
+      sendBeacon: beacon === 'missing' ? undefined : (url, blob) => {
+        if (beacon === 'throws') throw new Error('blocked');
+        if (beacon === 'refused') return false;
+        beacons.push({ url, blob });
+        return true;
+      },
     },
     location: { href: SITE + '/', pathname: '/', host: 'openlanguage.dawnstudio.app', origin: SITE },
-    crypto: { randomUUID: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` },
-    innerWidth: 1280,
+    crypto: uuid ? { randomUUID: () => `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}` } : {},
+    fetch: (url, opts) => { fetches.push({ url, opts }); return Promise.reject(new Error('offline')); },
+    innerWidth: width,
     addEventListener: on(listeners.window),
-    setInterval: () => 1, clearInterval: () => {},
-    Blob, URL, JSON, Date, Math, Object, String, parseInt, Error,
+    setInterval: (fn, ms) => timers.push({ fn, ms }), clearInterval: (id) => { timers[id - 1].cleared = true; },
+    Blob, URL, JSON, Date: FakeDate, Math, Object, String, parseInt, Error,
   };
   ctx.window = ctx;
   vm.createContext(ctx);
   for (const s of scripts) vm.runInContext(s, ctx);
   const fire = (bag, type, ev = {}) => (listeners[bag][type] || []).forEach((fn) => fn(ev));
   return {
-    ctx, ls, buttons, beacons, document, listeners, fire,
+    ctx, ls, buttons, beacons, fetches, timers, document, listeners, fire,
+    tick: (ms) => { clock += ms; },
     click: (target) => fire('document', 'click', { target }),
     toggle: () => vm.runInContext(ONCLICK, ctx),
     // every event sent so far, decoded from the beacon payloads
@@ -261,6 +275,172 @@ test('analytics: a failed resource load (bare Event) is not reported as a JS err
   p.fire('window', 'error', { type: 'error' });
   assert.equal((await p.sent()).filter((e) => e.event === 'error').length, 0);
 });
+
+// ------------------------------------------------------------------ analytics delivery + identity
+
+const names = (evts) => evts.map((e) => e.event);
+
+test('delivery: queued events go out on the 5 s timer, once', async () => {
+  const p = page();
+  assert.equal(p.beacons.length, 0, 'nothing sent before the first flush');
+  assert.equal(p.timers[0].ms, 5000);
+  p.timers[0].fn();
+  p.timers[0].fn(); // empty queue: no second request
+  assert.equal(p.beacons.length, 1);
+  assert.deepEqual(names(await p.sent()), ['session_start', 'pageview']);
+});
+
+test('delivery: the 10th queued event flushes without waiting for the timer', async () => {
+  const p = page(); // session_start + pageview already queued
+  for (let i = 0; i < 7; i++) p.ctx.DA.track('e' + i);
+  assert.equal(p.beacons.length, 0);
+  p.ctx.DA.track('tenth');
+  assert.equal((await p.sent()).length, 10);
+});
+
+test('delivery: hiding the tab flushes; becoming visible does not', () => {
+  const p = page();
+  p.fire('document', 'visibilitychange');
+  assert.equal(p.beacons.length, 0);
+  p.document.visibilityState = 'hidden';
+  p.fire('document', 'visibilitychange');
+  assert.equal(p.beacons.length, 1);
+});
+
+for (const beacon of ['missing', 'refused', 'throws']) {
+  test(`delivery: sendBeacon ${beacon} falls back to a keepalive fetch`, () => {
+    const p = page({ beacon });
+    assert.doesNotThrow(() => p.fire('window', 'pagehide')); // fake fetch rejects: must stay silent
+    assert.equal(p.fetches.length, 1);
+    const { url, opts } = p.fetches[0];
+    assert.equal(url, 'https://us.i.posthog.com/batch/');
+    assert.equal(opts.method, 'POST');
+    assert.equal(opts.keepalive, true);
+    const body = JSON.parse(opts.body);
+    assert.match(body.api_key, /^phc_/);
+    assert.deepEqual(names(body.batch), ['session_start', 'pageview', 'session_end']);
+  });
+}
+
+test('identity: a first visit is new; a later one keeps the ID and reports whole days away', async () => {
+  const first = page();
+  first.fire('window', 'pagehide');
+  const a = await first.sent();
+  assert.equal(a[0].properties.is_returning, false);
+
+  const threeAndHalfDays = 3.5 * 86400000;
+  const p = page({ storage: { 'dawn-anon-id': a[0].distinct_id, 'dawn-last-visit': String(Date.now() - threeAndHalfDays) } });
+  p.fire('window', 'pagehide');
+  const b = await p.sent();
+  assert.deepEqual(names(b), ['session_start', 'return_visit', 'pageview', 'session_end']);
+  assert.equal(b[1].properties.days_since_last, 3);
+  assert.ok(b.every((e) => e.distinct_id === a[0].distinct_id && e.properties.is_returning === true));
+  assert.ok(Date.now() - Number(p.ls.map.get('dawn-last-visit')) < 60000, 'last visit moved to now');
+});
+
+test('identity: resetId sends pending events under the old ID, then only the new one', async () => {
+  const p = page();
+  const old = p.ls.map.get('dawn-anon-id');
+  const fresh = p.ctx.DA.resetId();
+  assert.notEqual(fresh, old);
+  assert.equal(p.ls.map.get('dawn-anon-id'), fresh);
+  p.fire('window', 'pagehide');
+  const ev = await p.sent();
+  assert.deepEqual(ev.map((e) => [e.event, e.distinct_id]),
+    [['session_start', old], ['pageview', old], ['session_end', fresh]]);
+  assert.notEqual(ev[2].properties.session_id, ev[0].properties.session_id);
+});
+
+test('identity: resetId while opted out clears the ID and creates none', () => {
+  const p = page({ storage: { 'dawn-analytics-off': '1', 'dawn-anon-id': 'old' } });
+  assert.equal(p.ctx.DA.resetId(), '');
+  assert.equal(p.ls.map.has('dawn-anon-id'), false);
+  assert.equal(p.beacons.length, 0);
+});
+
+test('identity: without crypto.randomUUID the fallback is a valid v4 UUID', () => {
+  const ids = new Set();
+  for (let i = 0; i < 20; i++) {
+    const id = page({ uuid: false }).ls.map.get('dawn-anon-id');
+    assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    ids.add(id);
+  }
+  assert.equal(ids.size, 20);
+});
+
+test('identity: blocked storage still counts the visit and never throws', async () => {
+  const p = page({ brokenStorage: true });
+  p.fire('window', 'pagehide');
+  assert.deepEqual(names(await p.sent()), ['session_start', 'pageview', 'session_end']);
+});
+
+test('opt-out: turning it back on clears the flag and the next page load collects again', async () => {
+  const p = page();
+  p.ctx.DA.setOptOut(true);
+  assert.equal(p.timers[0].cleared, true);
+  p.ctx.DA.setOptOut(false);
+  assert.equal(p.ls.map.has('dawn-analytics-off'), false);
+  const next = page({ storage: Object.fromEntries(p.ls.map) });
+  next.fire('window', 'pagehide');
+  assert.equal((await next.sent())[0].properties.is_returning, false, 'the old ID is gone');
+});
+
+test('opt-out: set in another tab, it stops this tab at the next event', async () => {
+  const p = page();
+  p.ls.map.set('dawn-analytics-off', '1');
+  p.ctx.DA.track('after');
+  p.fire('window', 'pagehide');
+  assert.equal(p.beacons.length, 0);
+});
+
+test('buckets: platform by viewport width, duration by session length', async () => {
+  for (const [width, want] of [[640, 'mobile'], [641, 'tablet'], [1024, 'tablet'], [1025, 'desktop']]) {
+    const p = page({ width });
+    p.timers[0].fn();
+    assert.equal((await p.sent())[0].properties.platform, want, String(width));
+  }
+  for (const [sec, want] of [[30, '<60'], [90, '60-300'], [600, '300-900'], [1000, '>900']]) {
+    const p = page();
+    p.tick(sec * 1000);
+    p.fire('window', 'pagehide');
+    assert.equal((await p.sent()).at(-1).properties.duration_bucket, want, sec + ' s');
+  }
+});
+
+test('errors: unhandled rejections are reported, whatever was thrown', async () => {
+  const p = page();
+  p.fire('window', 'unhandledrejection', { reason: new TypeError('no "name" here') });
+  p.fire('window', 'unhandledrejection', { reason: 'plain text' });
+  p.fire('window', 'unhandledrejection', { reason: { secret: 'x' } });
+  const hostile = { get reason() { throw new Error('nope'); } };
+  assert.doesNotThrow(() => p.fire('window', 'unhandledrejection', hostile));
+  const errs = (await p.sent()).filter((e) => e.event === 'error').map((e) => e.properties);
+  assert.deepEqual(errs.map((e) => e.message),
+    ['TypeError: no "..." here', 'plain text', 'non-error rejection', 'unreadable rejection']);
+  assert.ok(errs.every((e) => e.error_kind === 'rejection'));
+});
+
+// ------------------------------------------------------------------ known bugs
+// `todo` tests state the wanted behaviour; they fail today without turning the
+// suite red. Drop the todo flag when the canonical dawn-analytics module is fixed.
+
+test('BUG: a page restored from the back/forward cache keeps collecting',
+  { todo: 'endSession disables tracking on pagehide; nothing re-enables it on pageshow' }, async () => {
+    const p = page();
+    p.fire('window', 'pagehide', { persisted: true });
+    p.fire('window', 'pageshow', { persisted: true });
+    p.click(el({ href: 'https://openmusic.dawnstudio.app/' }));
+    p.fire('window', 'pagehide');
+    assert.ok(names(await p.sent()).includes('outbound'));
+  });
+
+test('BUG: the query of a relative URL is stripped from error messages',
+  { todo: 'scrub() only strips queries after http(s)://' }, async () => {
+    const p = page();
+    p.fire('window', 'error', { message: 'GET /api/me?token=abc failed', filename: '', lineno: 1 });
+    const err = (await p.sent()).find((e) => e.event === 'error');
+    assert.doesNotMatch(err.properties.message, /token=abc/);
+  });
 
 // ------------------------------------------------------------------ static wiring
 
