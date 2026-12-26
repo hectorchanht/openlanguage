@@ -34,7 +34,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 .headlinks{display:flex;align-items:center;gap:10px;flex:none}
 .headlinks a{color:var(--muted);text-decoration:none;font-size:14px}
 .headlinks a:hover{color:var(--text)}
-.langbtn{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;max-width:100%}
+.btn{background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;max-width:100%}
 .hero{padding:72px 0 48px;text-align:left}
 .kicker{color:var(--accent);font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px;margin-bottom:16px}
 h1{font-size:clamp(30px,6vw,52px);line-height:1.15;font-weight:800;overflow-wrap:break-word}
@@ -97,7 +97,7 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
 <header class="dawn-header" data-dawn-chrome="header" style="--dawn-accent:#f5c86b;--dawn-max:840px">
   <div class="dawn-header__inner">
     <a class="dawn-header__brand" href="/" aria-label="OpenLanguage home"><img src="/favicon-32.png" alt="" width="40" height="40"><span>OpenLanguage</span></a>
-    <div class="dawn-header__actions"><button class="langbtn" onclick="setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')">繁中</button></div>
+    <div class="dawn-header__actions"><button class="btn langbtn" onclick="setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')">繁中</button></div>
   </div>
 </header>
 <!--/dawn-chrome:header-->

@@ -8,7 +8,7 @@
   "accent": "#f5c86b",
   "maxWidth": "840px",
   "header": {
-    "actions": "<button class=\"langbtn\" onclick=\"setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')\">繁中</button>"
+    "actions": "<button class=\"btn langbtn\" onclick=\"setLang(document.documentElement.lang==='zh-Hant'?'en':'zh')\">繁中</button>"
   },
   "footer": {
     "links": [
