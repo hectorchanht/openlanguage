@@ -1,0 +1,14 @@
+name: icons
+# App icons: one field colour to every edge, mark inside the launcher's crop circle (conv-686, conv-687).
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test test/icons.test.mjs
