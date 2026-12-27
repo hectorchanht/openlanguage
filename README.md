@@ -1,9 +1,11 @@
 # OpenLanguage
 
-OpenLanguage is a free Dawn platform to learn any language through songs: pick one song you love, split it line by line, loop one line until you can sing it. Real human voices, never robots.
+**[繁體中文](README.md) | [English](README.en.md)**
 
-Live: https://openlanguage.dawnstudio.app/
+OpenLanguage 是免費的 Dawn 平台，讓人透過歌曲學習任何語言：選一首喜愛的歌，逐句拆開，單句循環播放，直至自己唱得出。全部是真人歌聲，絕無機械人聲。
 
-Founding landing page — a Dawn Studio product. Single static page, no trackers.
+線上版本：https://openlanguage.dawnstudio.app/
 
-App icons: `node scripts/build-icons.mjs` draws them; `node --test test/icons.test.mjs` (CI on every push) checks the committed pixels: one field to the edge, mark inside the crop circle.
+創立期 landing page，Dawn Studio 產品。單一靜態頁面，無 tracker。
+
+App icon：`node scripts/build-icons.mjs` 負責繪製；`node --test test/icons.test.mjs`（每次 push 由 CI 執行）檢查已 commit 的像素：底色一體延伸至邊緣，標誌位於裁切圓之內。
