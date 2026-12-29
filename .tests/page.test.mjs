@@ -19,7 +19,7 @@ const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const SCRIPTS = [...HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const LANG_JS = SCRIPTS.find((s) => s.includes('function setLang'));
 const DA_JS = SCRIPTS.find((s) => s.includes('window.DA'));
-const ONCLICK = HTML.match(/class="langbtn" onclick="([^"]+)"/)[1];
+const ONCLICK = HTML.match(/class="[^"]*\blangbtn\b[^"]*" onclick="([^"]+)"/)[1];
 const SITE = 'https://openlanguage.dawnstudio.app';
 
 // ------------------------------------------------------------------ fake page

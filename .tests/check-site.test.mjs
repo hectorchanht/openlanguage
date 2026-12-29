@@ -50,7 +50,7 @@ for (const [name, failed, breakIt] of [
   ['an og image on another host', ['og'], (s) => s.edit('content="https://openlanguage.dawnstudio.app/og.png"', 'content="https://example.com/og.png"')],
   ['no END GOAL section', ['goal'], (s) => s.edit(/end\s+goal|最終目標|終極目標/gi, 'x')],
   ['no ROADMAP section', ['roadmap'], (s) => s.edit(/road\s*map|路線圖/gi, 'x')],
-  ['no language button', ['lang'], (s) => s.edit(/<button class="langbtn"[\s\S]*?<\/button>/g, '')],
+  ['no language button', ['lang'], (s) => s.edit(/<button class="[^"]*\blangbtn\b[^"]*"[\s\S]*?<\/button>/g, '')],
 ]) {
   test(`gate: ${name} fails with exit 1`, () => {
     assert.deepEqual(check(breakIt), { code: 1, pass: false, failed });
