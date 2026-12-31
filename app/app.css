@@ -27,7 +27,7 @@ section{margin-top:32px}
 /* controls */
 button,input,select{font:inherit;color:inherit}
 button,select{cursor:pointer}
-.btn,.btn-icon,select,input[type=search],input[type=text]{min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--surface2)}
+.btn,.btn-icon,select,input[type=search],input[type=text],input[type=email]{min-height:44px;border:1px solid var(--border);border-radius:12px;background:var(--surface2)}
 .btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:8px 16px;overflow:hidden;transition:border-color .15s}
 .langbtn{border-radius:999px}
 .btn-icon{width:44px;display:inline-grid;place-items:center;flex:none}
@@ -35,7 +35,7 @@ button,select{cursor:pointer}
 .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:650}
 .btn-icon:disabled{opacity:.4;cursor:default}
 select{padding:0 8px;max-width:100%}
-input[type=search],input[type=text]{width:100%;min-width:0;padding:0 12px;background:var(--surface);caret-color:var(--accent-text);font-size:1rem}
+input[type=search],input[type=text],input[type=email]{width:100%;min-width:0;padding:0 12px;background:var(--surface);caret-color:var(--accent-text);font-size:1rem}
 .link{background:none;border:0;min-height:44px;color:var(--accent-text);text-align:left;text-decoration:underline;text-underline-offset:3px}
 .btn-theme{display:inline-grid;place-items:center;flex:none;width:44px;height:44px;border:1px solid var(--border);border-radius:50%;background:var(--surface2)}
 .btn-theme svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -117,6 +117,19 @@ mark{background:var(--miss-bg);color:var(--miss);border-radius:4px;padding:0 3px
 .transport-error{flex-wrap:wrap}
 .footnote{margin-top:40px;font-size:.875rem;color:var(--muted);max-width:65ch}
 
+/* sing back, other voices, account */
+.aside{margin-top:28px;padding-top:20px;border-top:1px solid var(--border)}
+.aside:empty{display:none}
+.voice .icon{color:var(--accent-text)}
+.voice.on strong{color:var(--accent-text)}
+.btn-take{margin-top:12px}
+.btn-take.live{color:var(--miss);border-color:currentColor}
+.btn-take.live .icon{animation:pulse 1.2s ease-in-out infinite}
+.account-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:8px}
+.account-line p{min-width:0;overflow-wrap:anywhere}
+.account-line .btn{margin-top:0}
+.pill-failed{color:var(--miss);border:1px dotted currentColor}
+
 /* loading */
 .skeletons{display:grid;gap:12px;margin-top:12px}
 .skeleton{border-radius:10px;background:linear-gradient(90deg,var(--surface) 25%,var(--surface2) 50%,var(--surface) 75%);background-size:300% 100%;animation:shimmer 1.4s linear infinite}
@@ -128,4 +141,4 @@ mark{background:var(--miss-bg);color:var(--miss);border-radius:4px;padding:0 3px
 .skeleton-text{height:22px;width:60%}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:-50% 0}}
 @media(min-width:640px){.settings{grid-template-columns:1fr 1fr}.timing{grid-column:1/-1}.big{font-size:2rem}}
-@media(prefers-reduced-motion:reduce){.skeleton,.btn-say.live .icon,.btn-primary.busy::after{animation:none}.busy::before{animation-duration:2.4s}}
+@media(prefers-reduced-motion:reduce){.skeleton,.btn-say.live .icon,.btn-take.live .icon,.btn-primary.busy::after{animation:none}.busy::before{animation-duration:2.4s}}

@@ -3,8 +3,12 @@
   "functions": [
     "/api/search",
     "/api/song",
-    "/api/gloss"
+    "/api/gloss",
+    "/api/account",
+    "/api/learner"
   ],
-  "private": [],
+  "private": [
+    "wrangler.jsonc"
+  ],
   "public": {}
 }

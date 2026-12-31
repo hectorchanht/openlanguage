@@ -37,7 +37,7 @@ export class LineLoop {
   restart() { this.audio.currentTime = this.from; return this.play(); }
 
   play() {
-    this.wanted = true;
+    this.wanted = true; this.lastLap = null;
     const { currentTime: t } = this.audio;
     if (this.line && (t < this.from - 0.05 || t >= this.to)) this.audio.currentTime = this.from;
     return this.audio.play().catch((e) => {
@@ -45,11 +45,16 @@ export class LineLoop {
     });
   }
 
-  pause() { this.wanted = false; this.audio.pause(); }
+  pause() { this.wanted = false; this.lastLap = null; this.audio.pause(); }
+
+  /** Once round, then `after` instead of the next round. Any other play or pause cancels it. */
+  playOnce(after) { const p = this.restart(); this.lastLap = after; return p; }
 
   wrap() {
     if (!this.line || this.audio.paused || this.audio.currentTime < this.to) return;
     this.count();
+    const after = this.lastLap;
+    if (after) { this.pause(); after(); return; }
     this.audio.currentTime = this.from;
   }
 

@@ -2,10 +2,13 @@ import * as core from './core.js';
 import { judge, PASS_STREAK } from './gate.js';
 import { canListen, listen } from './listen.js';
 import { LineLoop } from './loop.js';
-import { hiragana, lineLang, readLine, romajiOf, songLang, songLines, splitWords } from './reading.js';
+import { hiragana, kanaOf, lineLang, readLine, romajiOf, songLang, songLines, splitWords } from './reading.js';
 import { DEFAULT_TAG, LANGS, STR } from './strings.js';
+import { LearnerSync } from './sync.js';
+import { canRecord, record as recordTake } from './take.js';
 import { toTraditional } from './trad.js';
 import { loadTables } from './vendor/furigana.js';
+import { otherVersions, sameLine } from './versions.js';
 
 const PREFS_KEY = 'openlanguage-v1-prefs';
 const FOUNDING = { id: '3396263335', title: 'ロストライン', artist: '茉ひる/Billy Choi', seconds: 198 };
@@ -24,15 +27,17 @@ function readPrefs() {
 }
 let record = core.parseRecord(read(core.STORE_KEY));
 const prefs = readPrefs();
-const setRecord = (r) => { record = r; write(core.STORE_KEY, r); };
+const setRecord = (r) => { record = r; write(core.STORE_KEY, r); sync?.changed(); };
 const savePrefs = () => write(PREFS_KEY, prefs);
 // Another tab learned or changed something: take it, never overwrite it with this tab's older copy.
 addEventListener('storage', (e) => {
   if (e.key === PREFS_KEY) Object.assign(prefs, readPrefs());
   if (e.key !== core.STORE_KEY) return;
   record = core.parseRecord(e.newValue);
-  if (view.name === 'home' && document.activeElement?.id !== 'q') render(); // a redraw would break an input method mid-word
+  redrawHome();
 });
+// a redraw would break an input method mid-word
+const redrawHome = () => { if (view.name === 'home' && document.activeElement?.tagName !== 'INPUT') render(); };
 
 let view = { name: 'home', query: '', results: null, status: 'idle' };
 let tables = null;
@@ -88,14 +93,31 @@ async function api(path, body) {
 }
 
 // ---------------------------------------------------------------- the player
+/** Listening time is kept here at once and goes to the account with the next real change. */
+function heard(ms) {
+  const id = view.name === 'song' && currentId();
+  if (id && record.items[id]) { record = core.addTime(record, id, ms); write(core.STORE_KEY, record); }
+}
 const loop = new LineLoop(audio, {
   onState: (playing) => {
+    if (playing) { voice.pause(); mine.pause(); }
     if (playing && session) { stopListening(); render(); } // the singer must never answer for the learner
     else drawTransport();
   },
-  onHeard: (ms) => { const id = view.name === 'song' && currentId(); if (id && record.items[id]) setRecord(core.addTime(record, id, ms)); },
+  onHeard: heard,
   onError: () => { if (view.name === 'song') { view.audioError = true; drawTransport(); } },
 });
+
+// Another singer's version of the open line, and the learner's own recording of it.
+const voice = new LineLoop(new Audio(), {
+  onState: (playing) => {
+    if (playing) { loop.pause(); mine.pause(); if (session) { stopListening(); render(); } }
+    drawVoices();
+  },
+  onHeard: heard,
+  onError: () => { const v = view.voices?.list?.[view.voices.at]; if (v) { v.failed = true; drawVoices(); } },
+});
+const mine = new Audio();
 
 // ---------------------------------------------------------------- home: search, due, learned
 let searchRun = 0;
@@ -142,8 +164,46 @@ function drawHome() {
     due.length ? h('section', {}, h('h2', {}, t('due')), h('p', { class: 'muted' }, t('dueNote')), h('ul', { class: 'rows' }, due.map(lineRow))) : null,
     h('section', { id: 'results', 'aria-live': 'polite' }),
     known.length ? h('section', {}, h('h2', {}, t('learned')), h('ul', { class: 'rows' }, known.map(lineRow))) : null,
-    footnote());
-  drawResults();
+    h('section', { id: 'account' }), footnote());
+  drawResults(); drawAccount();
+}
+
+// ---------------------------------------------------------------- the account: one record on every device
+const signing = { email: '', sent: false, error: null };
+const ACCOUNT_ERROR = { 400: 'badEmail', 401: 'badCode', 429: 'tooMany' };
+
+/** Runs one step of signing in or out behind its button, then shows where that led. */
+const step = (button, job) => busy(button, async () => {
+  signing.error = null;
+  try { await job(); } catch (e) { signing.error = e.message === 'not-saved' ? 'signOutFail' : ACCOUNT_ERROR[e.status] ?? 'accountFail'; }
+}).then(() => { drawAccount(); document.querySelector('#account input')?.focus(); });
+
+function drawAccount() {
+  const box = document.getElementById('account');
+  if (!box) return;
+  if (!sync) { put(box); return; } // storage is blocked: there is nothing to keep
+  const error = signing.error ? h('p', { class: 'notice', role: 'alert' }, t(signing.error)) : null;
+  if (!sync.ready) { put(box, h('h2', {}, t('accountTitle')), skeleton(1, 'skeleton-row')); return; }
+  if (sync.user) {
+    const [cls, word, ic] = { busy: ['learning', 'syncBusy', 'dots'], ok: ['known', 'syncOk', 'check'], failed: ['failed', 'syncFailed', 'clock'] }[sync.state] ?? ['learning', 'syncBusy', 'dots'];
+    put(box, h('h2', {}, t('accountTitle')),
+      h('div', { class: 'account-line' }, h('p', {}, `${t('signedInAs')} `, h('strong', {}, sync.user.email)), h('span', { class: `pill pill-${cls}`, role: 'status' }, icon(ic), t(word))), error,
+      h('div', { class: 'account-line' }, sync.state === 'failed' ? h('button', { class: 'btn', type: 'button', onclick: () => sync.sync() }, t('syncNow')) : null,
+        h('button', { class: 'btn', type: 'button', onclick: (e) => step(e.currentTarget, async () => { await sync.signOut(); Object.assign(signing, { sent: false, email: '' }); }) }, t('signOut'))),
+      h('p', { class: 'fine' }, t('sharedNote')));
+    return;
+  }
+  const field = signing.sent
+    ? h('input', { id: 'code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, required: true })
+    : h('input', { id: 'email', type: 'email', autocomplete: 'email', maxlength: 254, required: true, value: signing.email, oninput: () => { signing.email = field.value; } });
+  const button = h('button', { class: 'btn', type: 'submit' }, t(signing.sent ? 'signIn' : 'sendCode'));
+  const send = signing.sent
+    ? async () => { await sync.signIn(signing.email, field.value.trim()); Object.assign(signing, { sent: false }); redrawHome(); }
+    : async () => { signing.email = field.value.trim(); await sync.requestCode(signing.email); signing.sent = true; };
+  put(box, h('h2', {}, t('accountTitle')), h('p', { class: 'muted' }, signing.sent ? t('codeSent', signing.email) : t('accountNote')), error,
+    h('form', { class: 'typed', onsubmit: (e) => { e.preventDefault(); step(button, send); } },
+      h('label', { for: field.id }, t(field.id)), h('div', { class: 'search-line' }, field, button)),
+    signing.sent ? h('button', { class: 'link', type: 'button', onclick: () => { Object.assign(signing, { sent: false, error: null }); drawAccount(); } }, t('otherEmail')) : null);
 }
 
 function footnote() {
@@ -206,9 +266,9 @@ const spansOf = (line) => readLine(line.text, langOf(line), tables, record.pins)
 function selectLine(at, sound = true) {
   const line = view.lines[at];
   if (!line) return;
-  stopListening();
+  stopListening(); dropTake(); voice.pause();
   loop.select(line); // first: it books the time heard so far on the line being left
-  Object.assign(view, { at, word: null, result: null, meaning: null });
+  Object.assign(view, { at, word: null, result: null, meaning: null, voices: null });
   const { id, title, artist, seconds } = view.song;
   setRecord(core.meet(record, itemId(id, line.text), { song: id, title, artist, seconds, text: line.text, tag: tagOf(line) }, Date.now()));
   history.replaceState(null, '', songUrl(view.song, line.text));
@@ -246,7 +306,7 @@ function drawTransport() {
   put(box, step('prev', -1),
     h('button', { class: 'btn btn-primary btn-play', type: 'button', 'data-id': 'play', onclick: () => (audio.paused ? loop.play() : loop.pause()) }, icon(playing ? 'pause' : 'play'), t(playing ? 'pause' : 'play')),
     step('next', 1),
-    h('select', { 'data-id': 'speed', 'aria-label': t('speed'), onchange: (e) => { prefs.speed = Number(e.target.value); audio.playbackRate = audio.defaultPlaybackRate = prefs.speed; savePrefs(); } },
+    h('select', { 'data-id': 'speed', 'aria-label': t('speed'), onchange: (e) => { prefs.speed = Number(e.target.value); for (const x of [audio, voice.audio]) x.playbackRate = x.defaultPlaybackRate = prefs.speed; savePrefs(); } },
       [1, 0.85, 0.7, 0.5].map((s) => h('option', { value: s, selected: s === prefs.speed }, `${s}×`))));
   if (focus) box.querySelector(`[data-id="${focus}"]`)?.focus();
 }
@@ -272,6 +332,8 @@ function trainer(line) {
     view.word != null && words[view.word] ? wordPanel(words[view.word], ja) : null,
     meaningBox(line.text),
     gatePanel(line, tag, item),
+    h('section', { id: 'take', class: 'aside' }, takePanel()),
+    h('section', { id: 'voices', class: 'aside' }, voicesPanel(line)),
     h('div', { class: 'settings' },
       ja ? h('label', {}, t('show'), h('select', { onchange: (e) => { prefs.help = e.target.value; savePrefs(); render(); } },
         ['auto', 'all', 'kana', 'only', 'bare'].map((v) => h('option', { value: v, selected: v === prefs.help }, t(v))))) : null,
@@ -318,36 +380,128 @@ async function gloss(key, text) {
   if (view.name === 'song') render();
 }
 
+// ---------------------------------------------------------------- the same line in other voices
+const VOICES = 6;
+async function findVoices(line) {
+  const { song } = view, at = view.voices = { status: 'loading' };
+  drawVoices();
+  try {
+    const lang = langOf(line), kana = (x) => kanaOf(readLine(x, lang, tables, record.pins));
+    const { songs } = await api(`/api/search?q=${encodeURIComponent(song.title.replace(/[(（].*$/, '').trim() || song.title)}`);
+    let answered = 0;
+    const others = otherVersions(song, songs).slice(0, VOICES);
+    const found = await Promise.all(others.map(async (v) => {
+      const data = await api(`/api/song?id=${v.id}`).catch(() => null);
+      if (data) answered++;
+      const same = data && sameLine(line.text, songLines(data.lrc, v.seconds), kana);
+      return same && { artist: v.artist, title: v.title, line: same, links: [data.audio, data.backup] };
+    }));
+    if (others.length && !answered) throw new Error('no version answered');
+    Object.assign(at, { status: 'done', at: -1, list: found.filter(Boolean) });
+  } catch (e) { console.warn('other voices:', e); at.status = 'error'; }
+  if (view.voices === at) drawVoices();
+}
+
+function playVoice(i) {
+  const { voices } = view, v = voices.list[i];
+  if (voices.at === i && !voice.audio.paused) { voice.pause(); return; }
+  if (voices.at !== i) { voices.at = i; voice.load([...v.links]); voice.select(v.line); voice.audio.playbackRate = voice.audio.defaultPlaybackRate = prefs.speed; }
+  voice.restart();
+}
+
+function drawVoices() {
+  const box = document.getElementById('voices');
+  if (!box || !currentLine()) return;
+  const focus = box.contains(document.activeElement) ? document.activeElement.dataset.voice : null;
+  put(box, voicesPanel(currentLine()));
+  if (focus) box.querySelector(`[data-voice="${focus}"]`)?.focus();
+}
+
+function voicesPanel(line) {
+  const { voices: vs } = view, ask = (label) => h('button', { class: 'btn', type: 'button', onclick: () => findVoices(line) }, t(label));
+  if (!vs) return ask('voices');
+  const head = h('h2', {}, t('voices'));
+  if (vs.status === 'loading') return [head, skeleton(3, 'skeleton-row')];
+  if (vs.status === 'error') return [head, h('p', { class: 'notice', role: 'alert' }, t('voicesFail')), ask('retry')];
+  if (!vs.list.length) return [head, h('p', { class: 'muted', role: 'status' }, t('voicesNone'))];
+  return [head, h('p', { class: 'muted' }, t('voicesNote')), h('ul', { class: 'rows' }, vs.list.map((v, i) => {
+    const on = vs.at === i && !voice.audio.paused;
+    return h('li', {}, h('button', { class: `row voice${on ? ' on' : ''}`, type: 'button', 'data-voice': i, 'aria-label': t(on ? 'pauseVoice' : 'playVoice', v.artist), onclick: () => playVoice(i) },
+      icon(on ? 'pause' : 'play'), h('span', { class: 'row-text' }, h('strong', {}, v.artist), h('span', { class: 'muted' }, v.failed ? t('voiceFail') : v.title))));
+  }))];
+}
+
+// ---------------------------------------------------------------- singing it back: the ear compares, no score
+let take = null; // { live } while recording, { url } after
+function dropTake() {
+  take?.live?.abort(); mine.pause();
+  if (take?.url) { mine.removeAttribute('src'); URL.revokeObjectURL(take.url); }
+  take = null;
+}
+const drawTake = () => { const box = document.getElementById('take'); if (box) { const had = box.contains(document.activeElement); put(box, takePanel()); if (had) box.querySelector('.btn')?.focus(); } };
+
+async function sing() {
+  if (take?.live) { take.live.stop(); return; }
+  dropTake(); stopListening(); loop.pause(); voice.pause();
+  const now = take = { live: recordTake() };
+  render();
+  try {
+    const url = await now.live.done;
+    if (take !== now) { URL.revokeObjectURL(url); return; }
+    take = { url }; mine.src = url;
+  } catch (e) {
+    if (take !== now) return;
+    take = { error: e.name === 'NotAllowedError' ? 'micDenied' : e.name === 'AbortError' ? null : 'takeFail' };
+  }
+  drawTake();
+}
+
+/** Real singer first, then the learner, once each. */
+const compare = () => { mine.currentTime = 0; loop.playOnce(() => mine.play().catch(() => { take = { error: 'takeFail' }; drawTake(); })); };
+
+function takePanel() {
+  if (!canRecord) return null;
+  const live = Boolean(take?.live);
+  return [h('h2', {}, t('takeTitle')), h('p', { class: 'muted' }, t('takeNote')),
+    h('div', { class: 'account-line' }, h('button', { class: `btn btn-take${live ? ' live' : ''}`, type: 'button', onclick: sing }, icon(live ? 'stop' : 'mic'), t(live ? 'takeStop' : take?.url ? 'takeAgain' : 'take')),
+      take?.url ? h('button', { class: 'btn', type: 'button', onclick: compare }, icon('play'), t('compare')) : null),
+    take?.error ? h('p', { class: 'notice', role: 'alert' }, t(take.error)) : null,
+    h('p', { class: 'fine' }, t('takePrivate'))];
+}
+
 // ---------------------------------------------------------------- the Dictation Gate
 function stopListening() { const s = session; session = null; s?.abort(); }
 
 const MIC_ERROR = { 'not-allowed': 'micDenied', 'service-not-allowed': 'micDenied', 'no-speech': 'micNone', aborted: 'micNone' };
 async function sayLine(line, tag) {
   if (session) { session.stop(); return; } // done speaking: the recogniser answers with what it has
-  loop.pause();
-  let mine;
+  loop.pause(); voice.pause(); dropTake(); // one microphone, one user of it
+  let ours;
   try {
-    mine = session = listen(tag);
+    ours = session = listen(tag);
     render();
-    const heard = await mine.heard;
-    if (session !== mine) return;
+    const said = await ours.heard;
+    if (session !== ours) return;
     session = null;
-    submit(line, heard);
+    submit(line, said, 'mic');
   } catch (e) {
-    if (mine && session !== mine) return;
+    if (ours && session !== ours) return;
     session = null;
+    globalThis.DA?.track('voice_error', { lang: langOf(line), reason: String(e.message).slice(0, 40) });
     view.result = { error: MIC_ERROR[e.message] ?? 'micFail' };
     render();
     announce(t(view.result.error));
   }
 }
 
-function submit(line, transcripts) {
+function submit(line, transcripts, source) {
   const id = currentId(), before = record.items[id], now = Date.now();
   const spans = spansOf(line), lang = langOf(line), engine = (x) => readLine(x, lang, tables, record.pins);
   const best = transcripts.map((text) => ({ text, ...judge(spans, text, engine) })).sort((a, b) => b.score - a.score)[0];
   const { record: next, event } = core.attempt(record, id, best.passed, PASS_STREAK, now);
   setRecord(next);
+  // What PASS_SCORE is tuned from: how real attempts score, by language and source. Never what was said.
+  globalThis.DA?.track('voice_check', { lang, source, score: Math.round(best.score * 20) / 20, passed: best.passed });
   const first = event === 'recalled' && before.firstPassMs === null;
   view.result = { ...best, event, kept: event === 'recalled' && !core.isDue(before, now), first };
   if (event === 'recalled') globalThis.DA?.track('line_recalled', { lang, first_time: first, listen_minutes: Math.round(next.items[id].firstPassMs / 6e4) });
@@ -368,7 +522,7 @@ function gatePanel(line, tag, item) {
     canListen ? h('button', { class: `btn btn-say${session ? ' live' : ''}`, type: 'button', onclick: () => sayLine(line, tag) }, icon(session ? 'stop' : 'mic'), session ? `${t('listening')} · ${t('stop')}` : t('say'))
       : h('p', { class: 'muted' }, t('micMissing')),
     h('div', { class: 'result' }, r ? resultOf(r, item) : null),
-    h('form', { class: 'typed', onsubmit: (e) => { e.preventDefault(); if (field.value.trim()) submit(line, [field.value]); else field.focus(); } },
+    h('form', { class: 'typed', onsubmit: (e) => { e.preventDefault(); if (field.value.trim()) submit(line, [field.value], 'typed'); else field.focus(); } },
       h('label', { for: 'typed' }, t('typed')), h('div', { class: 'search-line' }, field, h('button', { class: 'btn', type: 'submit' }, t('check')))),
     canListen ? h('p', { class: 'fine' }, t('voiceNote')) : null,
     item?.card.reps > 0 && core.isDue(item, Date.now()) ? h('button', { class: 'link', type: 'button', onclick: () => { setRecord(core.forget(record, currentId(), Date.now())); view.result = { forgot: true }; render(); } }, t('forget')) : null);
@@ -404,12 +558,17 @@ function route() {
     openSong({ id, title: p.get('t') ?? '', artist: p.get('a') ?? '', seconds: Number(p.get('d')) || 0 }, p.get('line'));
     return;
   }
-  loop.pause();
+  loop.pause(); voice.pause(); dropTake();
   view = view.home ?? (view.name === 'home' ? view : { name: 'home', query: '', results: null, status: 'idle' });
   render();
 }
 
 audio.playbackRate = audio.defaultPlaybackRate = prefs.speed;
+let store = null;
+try { store = localStorage; } catch { /* storage is blocked */ }
+const sync = store && new LearnerSync({ storage: store, get: () => record, set: (r) => { record = r; write(core.STORE_KEY, r); redrawHome(); }, onState: drawAccount });
+document.addEventListener('visibilitychange', () => sync?.sync()); // away: save what is waiting; back: take what is new
+sync?.start();
 addEventListener('popstate', route);
 new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
 if (globalThis.DA) {
