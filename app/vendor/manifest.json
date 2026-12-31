@@ -1,0 +1,28 @@
+{
+  "openmusic": "1ff39ed3e898fb17e350343795ea021640bdca58",
+  "npm": [
+    "ts-fsrs@5.4.2 (MIT)",
+    "tongwen-dict@1.0.2 (MIT)",
+    "wanakana@5.3.1 (MIT)"
+  ],
+  "sources": {
+    "lrc.ts": "dceeb73ad4db3e62eb4d536ebe3cd117",
+    "lyric-chars.ts": "d947edcfbf114a149ae21016ab949e60",
+    "furigana.ts": "643513e1b14ed90b204ceaa031c6d9df",
+    "furigana/words.json": "86a60a90c938bd274e60b0de00a3dadd",
+    "furigana/kanji.json": "c3dac085e7afb02eb57240dde1a3c106",
+    "furigana/variants.json": "3aff4631fd1ebf4cc84e8085ef636849"
+  },
+  "files": {
+    "ts-fsrs.js": "da4f353895409d022bdc96e3e86be279",
+    "s2t-char.json": "f17288546928bb0813c20eb636acab26",
+    "s2t-phrase.json": "8caec055e4e7e890eb4d0b1856e774de",
+    "wanakana.js": "d0c6d4753284cdbc1050af8a38b43833",
+    "lrc.js": "a5695f6fc87c0ed3ad8d4cf3472a4446",
+    "lyric-chars.js": "a7008fba1b1a81237ac490b481d6597a",
+    "furigana.js": "cd783ce01244253e7e038fb6549681ef",
+    "words.json": "86a60a90c938bd274e60b0de00a3dadd",
+    "kanji.json": "c3dac085e7afb02eb57240dde1a3c106",
+    "variants.json": "3aff4631fd1ebf4cc84e8085ef636849"
+  }
+}

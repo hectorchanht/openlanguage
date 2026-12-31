@@ -1,0 +1,697 @@
+// hectorchanht/openmusic src/lib/services/lrc.ts at 1ff39ed3, types removed. Built by scripts/vendor.mjs.
+// Pure lyric + quality utilities ported VERBATIM from the monolith (DATA-01).
+//   parseLRC          ← legacy/index.html:2517-2533
+//   inferQualityFromUrl ← legacy/index.html:1747-1758
+// The legacy neteaseQualityToTag / kuwoQualityToTag helpers are intentionally NOT
+// ported (marked 暂时保留不再使用 / "kept but unused" in the monolith).
+
+import { parseCharStamps, serializeCharSpans, charSpansFor, explicitCharsMatch, displayLineEnd, songSyllableRate,               } from './lyric-chars.js';
+
+
+
+
+
+
+
+
+
+
+
+
+
+	                               
+	                                                                                      
+
+
+
+
+
+	                                                   
+
+	                                                                          
+
+
+
+
+
+
+
+
+
+/**
+ * Parse `[mm:ss.xxx]` LRC text into a time-sorted `{time,text}[]` (seconds).
+ * Blank lines and lines with no timestamp are dropped. Ported verbatim from
+ * legacy/index.html:2517-2533.
+ */
+export function parseLRC(txt        )              {
+	if (!txt) return [];
+	const lines = txt.split(/\r?\n/);
+	const reg = /\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\]/;
+	const out              = [];
+	const blanks           = [];
+	for (const line of lines) {
+		const m = reg.exec(line);
+		if (!m) continue;
+		const min = parseInt(m[1], 10) || 0;
+		const sec = parseInt(m[2], 10) || 0;
+		const ms = m[3] ? parseInt(m[3].padEnd(3, '0'), 10) : 0;
+		const time = min * 60 + sec + ms / 1000;
+		let rest = line.replace(reg, '');
+		// quick-261120-ugcb2: an immediately-following second timestamp tag is the line's
+		// explicit END (the serializeLRC double-tag form), not lyric text — but only when
+		// it is strictly after the start; a stale or equal tag stays part of the text
+		// exactly as before, so legacy multi-tag lines are untouched.
+		let end                    ;
+		const m2 = /^\s*\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\]/.exec(rest);
+		if (m2) {
+			const e =
+				(parseInt(m2[1], 10) || 0) * 60 +
+				(parseInt(m2[2], 10) || 0) +
+				(m2[3] ? parseInt(m2[3].padEnd(3, '0'), 10) / 1000 : 0);
+			if (e > time) {
+				end = e;
+				rest = rest.slice(m2[0].length);
+			}
+		}
+		// quick-261122-ugcb4: enhanced-LRC character stamps are timing data, never display text.
+		const cs = parseCharStamps(rest);
+		const text = cs ? cs.text : rest.trim();
+		if (!text) {
+			// quick-261201-lyinterlude: a timed BLANK line is the industry's LRC encoding of
+			// "singing stopped here" (pure-music interlude). It is never a lyric line (still
+			// dropped), but its time becomes the preceding line's END below, so the gap is
+			// recovered as a real interlude segment (interludeSegmentsFromSpans) on re-import.
+			blanks.push(time);
+			continue;
+		}
+		const parsed            = end !== undefined ? { time, text, end } : { time, text };
+		if (cs && cs.chars.length) parsed.chars = cs.chars;
+		out.push(parsed);
+	}
+	out.sort((a, b) => a.time - b.time);
+	if (blanks.length) applyBlankEnds(out, blanks);
+	return out;
+}
+
+/**
+ * quick-261201-lyinterlude — a timed blank at `b` ends the latest line group that starts
+ * strictly before `b`, unless that group already carries an explicit end (the explicit
+ * [start][end] tag always wins). The earliest blank after a group wins. Mutates `sorted`.
+ */
+function applyBlankEnds(sorted             , blanks          )       {
+	for (const b of blanks.toSorted((x, y) => x - y)) {
+		let t = -1;
+		for (const l of sorted) {
+			if (l.time < b - 1e-6) t = l.time;
+			else break;
+		}
+		if (t < 0) continue;
+		for (const l of sorted) if (l.time === t && l.end === undefined) l.end = b;
+	}
+}
+
+/** quick-261201-lyinterlude: the time of a TAG-ONLY (blank) timed LRC row, else null. */
+export function blankStampTime(raw        )                {
+	const m = /^\s*\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\](?:\s*\[\d{1,2}:\d{1,2}(?:\.\d{1,3})?\])?\s*$/.exec(raw ?? '');
+	if (!m) return null;
+	return (parseInt(m[1], 10) || 0) * 60 + (parseInt(m[2], 10) || 0) + (m[3] ? parseInt(m[3].padEnd(3, '0'), 10) / 1000 : 0);
+}
+
+/**
+ * quick-261201-lyinterlude — THE export form for lyrics leaving the app (embedded into an
+ * audio file's LYRICS tag, read by Poweramp / foobar2000 / Plex …). The app's saved form
+ * carries a line's explicit end as a SECOND tag (`[start][end]text`, quick-261120-ugcb2);
+ * standard players read a multi-tag row as the SAME text repeated at each tag, so the line
+ * would re-appear at its own end and linger through the interlude. Portable LRC has no
+ * interlude concept; the industry encoding is a timed BLANK row. So each double-tag row
+ * becomes `[start]text`, followed by a blank `[end]` row ONLY when blank time really follows
+ * (the next later row starts after the end, or it is the last row). A chained end (== next
+ * start) needs no row — the next start implies it. parseLRC / editorLinesFromLrc read the
+ * blank row back as that end (re-import → the same interlude segment).
+ * Input without any double-tag row is returned byte-identical (quick-260915-062: raw LRC
+ * passes through untouched), so source lyrics are never rewritten.
+ */
+export function toPortableLrc(lrc        )         {
+	if (!lrc) return lrc;
+	const stamp = /^\s*\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\]/;
+	const dbl = /^(\s*\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\])\s*(\[(\d{1,2}):(\d{1,2})(?:\.(\d{1,3}))?\])(.*)$/;
+	const sec = (m        , s        , f                    ) =>
+		(parseInt(m, 10) || 0) * 60 + (parseInt(s, 10) || 0) + (f ? parseInt(f.padEnd(3, '0'), 10) / 1000 : 0);
+	const rows = lrc.split(/\r?\n/);
+	const starts = rows.map((r) => {
+		const m = stamp.exec(r);
+		return m ? sec(m[1], m[2], m[3]) : null;
+	});
+	let changed = false;
+	const out           = [];
+	for (let i = 0; i < rows.length; i++) {
+		const m = dbl.exec(rows[i]);
+		const st = m ? sec(m[2], m[3], m[4]) : 0;
+		const en = m ? sec(m[6], m[7], m[8]) : 0;
+		if (!m || !(en > st) || !m[9].trim()) {
+			out.push(rows[i]);
+			continue;
+		}
+		changed = true;
+		out.push(m[1] + m[9]);
+		let next                = null;
+		for (let j = i + 1; j < rows.length; j++) {
+			const sj = starts[j];
+			if (sj !== null && sj > st) {
+				next = sj;
+				break;
+			}
+		}
+		if (next === null || next > en + 0.005) out.push(m[5]);
+	}
+	return changed ? out.join('\n') : lrc;
+}
+
+/**
+ * quick-261116-lyrux: the inverse of parseLRC — rebuild RAW LRC text (`[mm:ss.xx]`
+ * per line) from parsed lines, optionally substituting per-index texts (the
+ * translation column aligned to `lines`). Lines whose final text is blank are
+ * dropped, mirroring parseLRC's own blank-drop, so a serialize→parse round-trip
+ * is stable. Used to embed a COMPLETED lyric translation into a downloaded
+ * file's tags (the RetagEntry.lyrics contract is exactly this raw-LRC shape).
+ */
+function lrcStamp(t0        )         {
+	const t = Math.max(0, t0);
+	const min = Math.floor(t / 60);
+	const sec = Math.floor(t % 60);
+	const cs = Math.floor((t * 100) % 100);
+	return `[${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}.${String(cs).padStart(2, '0')}]`;
+}
+
+export function serializeLRC(lines                      , texts                    )         {
+	const out           = [];
+	for (let i = 0; i < lines.length; i++) {
+		const text = (texts?.[i] ?? lines[i].text).trim();
+		if (!text) continue;
+		const t = Math.max(0, lines[i].time);
+		// quick-261120-ugcb2: an explicit end rides as a second tag (`[start][end]text`) —
+		// emitted ONLY when the line carries a finite end after its start, so every
+		// pre-existing caller's output is byte-identical to before.
+		const e = lines[i].end;
+		const endTag =
+			typeof e === 'number' && Number.isFinite(e) && e > t ? lrcStamp(e) : '';
+		// quick-261122-ugcb4: hand-set character spans ride as enhanced-LRC stamps — only when the
+		// line's own text is being written (a substituted translation text has no such timing).
+		const body =
+			explicitCharsMatch(lines[i]) && text === lines[i].text.trim()
+				? serializeCharSpans(charSpansFor(lines[i], lineEndAt(lines, i)), lineEndAt(lines, i))
+				: text;
+		out.push(`${lrcStamp(t)}${endTag}${body}`);
+	}
+	return out.join('\n');
+}
+
+/**
+ * quick-261120-ugcb2: THE definition of a line's end (brief §2.4) — the explicit `end`
+ * when the line carries a valid one, else the next line's start (the legacy LRC
+ * implication), else the track duration when known, else the line's own start.
+ * Every consumer (editor, Nowbar underline maths) resolves ends through here, never
+ * by re-deriving the fallback chain inline.
+ */
+export function lineEndAt(lines                      , i        , durationSec = 0)         {
+	const l = lines[i];
+	if (!l) return 0;
+	if (typeof l.end === 'number' && Number.isFinite(l.end) && l.end > l.time) return l.end;
+	// quick-261122-ugcb1: the next STRICTLY-LATER line, not lines[i+1] — a same-timestamp sibling
+	// (original + its translation, splitParenLines' clauses; the activeLineAt GROUP CONTRACT) is
+	// the same moment of the song, so ending the line at its sibling's start would give it zero
+	// length and the Nowbar underline would sit at 100% for the whole line.
+	for (let j = i + 1; j < lines.length; j++) {
+		if (lines[j].time > l.time) return lines[j].time;
+	}
+	return Number.isFinite(durationSec) && durationSec > l.time ? durationSec : l.time;
+}
+
+/**
+ * quick-261130-sungend — the song's singing rate (seconds per syllable) for sung-end estimation:
+ * songSyllableRate over the SUNG lines (no paren clauses, no translations) against the TRUE
+ * lineEndAt windows. The ONE derivation both NowPlaying surfaces read (the NpLyrics sweep and the
+ * Nowbar underline), so the two can never calibrate differently. Pure; call per lyrics, not per tick.
+ */
+export function lyricSongRate(lines                      , durationSec = 0)         {
+	const sung                                                 = [];
+	for (let i = 0; i < lines.length; i++) {
+		const l = lines[i];
+		if (l.fromParen || l.isTranslation) continue;
+		sung.push({ text: l.text, start: l.time, end: lineEndAt(lines, i, durationSec) });
+	}
+	return songSyllableRate(sung);
+}
+
+// quick-261210-sbtime (Hector 2026-11-23 02:15 — "呢句完咗 ≠ 即刻有下一句"): legacy LRC has no line
+// ends, so lineEndAt runs every line up to the next one — straight THROUGH an instrumental break.
+// An interlude is the NORM, not the exception, so where SINGING stops is inferred with the ONE
+// sung-end estimator (lyric-chars displayLineEnd over the song's own syllable rate, quick-261130-
+// sungend — never a second estimator). Only a gap of at least INTERLUDE_INFER_MIN_SEC past that
+// estimate is declared pure music: a line that merely breathes keeps its full window (a wrong
+// interlude would cut a sung note), real breaks are caught. An explicit [end] tag or hand-set
+// character stamps are human timing and always win.
+export const INTERLUDE_INFER_MIN_SEC = 6;
+
+/**
+ * THE sung end of a line: lineEndAt when the line carries human timing or the gap is ordinary;
+ * the estimated sung end when the rest of the gap is long enough to be pure music. Never before
+ * the line's start, never past lineEndAt. Every consumer that must know where SINGING stops —
+ * interlude segments (lyrics-editor lyricInterludes) and the Song Beat timetable — reads this;
+ * lineEndAt stays "where does the next thing start". Pass `songRate` (lyricSongRate) in a loop.
+ */
+export function sungEndAt(
+	lines                      ,
+	i        ,
+	durationSec = 0,
+	songRate         = lyricSongRate(lines, durationSec)
+)         {
+	const l = lines[i];
+	if (!l) return 0;
+	const implied = lineEndAt(lines, i, durationSec);
+	const sung = Math.max(l.time, displayLineEnd(l, implied, songRate));
+	return implied - sung >= INTERLUDE_INFER_MIN_SEC ? sung : implied;
+}
+
+/**
+ * quick-261210-sbtime — lines moved from the LYRIC clock onto the AUDIO clock (lyric + offset, the
+ * inverse of activeLineAt's `now − offsetSec`). Start, explicit end and hand-set character stamps
+ * move together, so relative timing is untouched. Song Beat charts are built from these so a
+ * note's time and the audio clock that judges it are ONE clock. Pure; offset 0 → the same array.
+ */
+export function shiftLyricLines(lines                      , offsetSec        )              {
+	if (!offsetSec || !Number.isFinite(offsetSec)) return lines               ;
+	return lines.map((l) => ({
+		...l,
+		time: l.time + offsetSec,
+		...(typeof l.end === 'number' ? { end: l.end + offsetSec } : {}),
+		...(l.chars
+			? { chars: l.chars.map((c) => ({ ...c, start: c.start + offsetSec, ...(typeof c.end === 'number' ? { end: c.end + offsetSec } : {}) })) }
+			: {})
+	}));
+}
+
+/**
+ * quick-261122-ugcb1 — THE Nowbar underline maths (brief §2.6): progress through the line being
+ * sung, `(clock − start) / (end − start)` clamped to [0, 1], where `clock = now − offsetSec` (the
+ * LYRIC_OFFSET_MAX sign convention) and `end` comes from lineEndAt (explicit §2.4 end, else the
+ * legacy next-line implication). The active line is activeLineAt's group anchor; when any sibling
+ * of the group carries an explicit end, the group ends at the LATEST of them (one moment, one end).
+ *
+ * `idx` −1 (before the first line / no lines) → frac 0. A zero-length line (end ≤ start, e.g. the
+ * last line with an unknown duration) reports 1: there is nothing left to sing in it.
+ */
+export function lineProgressAt(
+	lines             ,
+	now        ,
+	offsetSec = 0,
+	durationSec = 0,
+	songRate
+)                                                            {
+	const { idx, time } = activeLineAt(lines, now, offsetSec);
+	if (idx < 0) return { idx, frac: 0, start: 0, end: 0 };
+	let end = lineEndAt(lines, idx, durationSec);
+	let explicitEnd = typeof lines[idx].end === 'number' && Number.isFinite(lines[idx].end) && lines[idx].end  > time;
+	for (let j = idx + 1; j < lines.length && lines[j].time === time; j++) {
+		const e = lines[j].end;
+		if (typeof e === 'number' && Number.isFinite(e) && e > time) explicitEnd = true;
+		if (typeof e === 'number' && Number.isFinite(e) && e > end) end = e;
+	}
+	// quick-261130-sungend — the sibling of the NpLyrics sweep: with a songRate, a short line before
+	// a long gap fills its underline over the estimated SUNG window (same displayLineEnd), then sits
+	// full until the next line. An explicit end anywhere in the group, or hand-set char stamps on the
+	// anchor, is human timing → untouched. Without songRate (every pre-existing caller) → unchanged.
+	if (songRate !== undefined && !explicitEnd) end = displayLineEnd(lines[idx], end, songRate);
+	const clock = now - offsetSec;
+	const span = end - time;
+	const frac = span > 0 ? Math.min(1, Math.max(0, (clock - time) / span)) : 1;
+	return { idx, frac, start: time, end };
+}
+
+/**
+ * A coarse Unicode-script classification of a line body, used to tell an original
+ * lyric line apart from its embedded translation. `'other'` covers digit/punctuation-
+ * only or empty lines (no countable letter present).
+ */
+
+
+/**
+ * Return the dominant script of `text` by counting codepoints per script class.
+ *
+ * Uses ES2018 Unicode property escapes (`\p{Script=...}`, Baseline since Safari 11.1 /
+ * Chrome 64) — the `u` flag is mandatory and we iterate by codepoint (`for...of`) so
+ * astral-plane CJK extension characters count as single units.
+ *
+ * Heuristic (A1): Japanese mixes kanji (Han) with kana; a pure max-count would mislabel
+ * a kanji-heavy JP line as `'han'` (== Chinese). Therefore ANY kana presence ⇒ `'kana'`,
+ * regardless of Han count. Otherwise the largest of han/hangul/latin wins; ties favour
+ * han, then hangul, then latin. A line with no countable letters returns `'other'`.
+ */
+export function dominantScript(text        )         {
+	let han = 0;
+	let kana = 0;
+	let hangul = 0;
+	let latin = 0;
+	for (const ch of text) {
+		if (/\p{Script=Han}/u.test(ch)) han++;
+		else if (/\p{Script=Hiragana}/u.test(ch) || /\p{Script=Katakana}/u.test(ch)) kana++;
+		else if (/\p{Script=Hangul}/u.test(ch)) hangul++;
+		else if (/\p{Script=Latin}/u.test(ch)) latin++;
+		// whitespace / punctuation / digits are not counted
+	}
+	// Any kana presence ⇒ Japanese, even when kanji dominates the count (A1).
+	if (kana > 0) return 'kana';
+	const max = Math.max(han, hangul, latin);
+	if (max === 0) return 'other';
+	if (han === max) return 'han';
+	if (hangul === max) return 'hangul';
+	return 'latin';
+}
+
+/**
+ * Reorder lines so that within each same-`time` group the ORIGINAL lyric (the line whose
+ * script matches the song's dominant language) is rendered ABOVE its translation (D-04/D-05).
+ *
+ * Why: some upstream LRCs ship the translation first and the original second within a
+ * shared timestamp; the group-highlight anchor in NowPlaying.svelte locks onto the FIRST
+ * entry of a group, so the original must come first for the highlight to track the sung line.
+ *
+ * Algorithm:
+ *   1. Compute the song-dominant script across ALL line bodies (the "original language"
+ *      baseline — A1 mitigation: decided over the whole song, not per-line).
+ *   2. Walk consecutive same-`time` groups. Within a group, if at least one line's
+ *      dominantScript === songDominant and at least one sibling's !== songDominant, move
+ *      the FIRST song-dominant (original) line to the front of the group.
+ *   3. Pure single-script songs (no mismatched siblings) pass through unchanged.
+ *   4. Stable: the relative order of all non-moved lines is preserved.
+ *
+ * MUST run BEFORE splitParenLines — split emits multiple same-timestamp siblings, which
+ * would pollute the original/translation grouping this function inspects.
+ */
+export function reorderPairs(lines             )              {
+	if (lines.length < 2) return lines.slice();
+
+	// 1. Song-dominant script over all line bodies.
+	let han = 0;
+	let kana = 0;
+	let hangul = 0;
+	let latin = 0;
+	for (const line of lines) {
+		switch (dominantScript(line.text)) {
+			case 'han':
+				han++;
+				break;
+			case 'kana':
+				kana++;
+				break;
+			case 'hangul':
+				hangul++;
+				break;
+			case 'latin':
+				latin++;
+				break;
+			default:
+				break;
+		}
+	}
+	// In this app Han (Simplified/Traditional Chinese) is overwhelmingly the user's
+	// TRANSLATION target, never the foreign original. So if the song contains ANY non-Han
+	// script the original language is that foreign script — even when Han is the per-line
+	// count majority (a 1-original/2-translation-fragment LRC still has the foreign line as
+	// the original). Foreign scripts are ranked kana > hangul > latin by count. Only a song
+	// with no foreign script at all (pure-CN) keeps Han as dominant — and such songs have no
+	// mismatched siblings, so reorder is a no-op regardless.
+	const foreignMax = Math.max(kana, hangul, latin);
+	let songDominant        ;
+	if (foreignMax > 0) {
+		if (kana === foreignMax) songDominant = 'kana';
+		else if (hangul === foreignMax) songDominant = 'hangul';
+		else songDominant = 'latin';
+	} else if (han > 0) {
+		songDominant = 'han';
+	} else {
+		songDominant = 'other';
+	}
+
+	const out              = [];
+	let i = 0;
+	while (i < lines.length) {
+		// Collect the consecutive same-`time` group starting at i.
+		let j = i + 1;
+		while (j < lines.length && lines[j].time === lines[i].time) j++;
+		const group = lines.slice(i, j);
+		i = j;
+
+		if (group.length < 2) {
+			out.push(...group);
+			continue;
+		}
+		const hasOriginal = group.some((l) => dominantScript(l.text) === songDominant);
+		const hasMismatch = group.some((l) => dominantScript(l.text) !== songDominant);
+		if (!hasOriginal || !hasMismatch) {
+			// Pure single-script (or no original) group — leave order unchanged.
+			out.push(...group);
+			continue;
+		}
+		// Move the first original (song-dominant) line to the front; keep all others stable.
+		// quick-261020-lyr2: mark the non-dominant lines as translations so the Hide
+		// parenthesised translations/lines settings can catch separate-line translations.
+		// quick-261024-sets: a fromParen line is a clause split OUT of its parent line by
+		// splitParenLines, not a standalone translation line — never mark it. Marking it
+		// also broke pipeline idempotency: splitParenLines(reorderPairs(x)) re-run through
+		// reorderPairs would newly mark the split clause on the second pass.
+		const origIdx = group.findIndex((l) => dominantScript(l.text) === songDominant);
+		const reordered = [group[origIdx], ...group.filter((_, k) => k !== origIdx)];
+		for (let k = 1; k < reordered.length; k++) {
+			if (!reordered[k].fromParen) reordered[k] = { ...reordered[k], isTranslation: true };
+		}
+		out.push(...reordered);
+	}
+	return out;
+}
+
+/**
+ * Split a line containing one or more `(...)` / `（...）` clauses into separate LyricLine
+ * entries that share the same timestamp. Useful when the upstream LRC encodes a translated
+ * version inline next to the original — the user wants the translation to live on its own
+ * line so the per-part translation pipeline can process it independently (English original
+ * stays as-is when English is whitelisted; the parenthesised simplified-Chinese clause is
+ * still translated to the user's target language). Lines without parens pass through
+ * untouched. The returned entries carry `fromParen: true` for clauses that were extracted
+ * out of their parent so the renderer can optionally hide their translations.
+ *
+ * Conventions (D-07/D-08/D-09):
+ * - All 9 bracket pairs are recognised: （） () 【】 [] ［］ 「」 『』 〈〉 《》. Each open is
+ *   matched to its OWN matching close (no cross-pairing — Pitfall 4). Timestamps are already
+ *   stripped by parseLRC, so bare `[]` is safe here.
+ * - A clause is split out as `{ fromParen: true }` ONLY when its dominant script DIFFERS from
+ *   the line's main (de-bracketed) text. A same-script clause (backing vocals `(oh oh)`,
+ *   `「真的」`) is left INLINE and is never emitted as `fromParen` — the structural never-drop
+ *   guarantee (LYR-05): an original lyric can never be hidden because it is never extracted.
+ * - A line that is ALREADY only a bracketed clause / section marker (e.g. `[Chorus]`, `【副歌】`,
+ *   `(我們可以...)`) — i.e. nothing remains after removing the split clauses — passes through as a
+ *   normal line (no split, no `fromParen`).
+ * - Multiple mismatched clauses in one line produce multiple sibling entries.
+ * - Order is preserved: parent (mismatched clauses removed) first, then each split clause in order.
+ */
+// Pair-aware bracket regex: each open bracket is matched to its OWN close (Pitfall 4 —
+// avoids （…】 cross-pairing that a single character class would allow).
+const BRACKET_RE =
+	/（([^）]*)）|\(([^)]*)\)|【([^】]*)】|\[([^\]]*)\]|［([^］]*)］|「([^」]*)」|『([^』]*)』|〈([^〉]*)〉|《([^》]*)》/g;
+
+export function splitParenLines(lines             )              {
+	const out              = [];
+	for (const line of lines) {
+		BRACKET_RE.lastIndex = 0;
+		const matches = [...line.text.matchAll(BRACKET_RE)];
+		if (!matches.length) {
+			out.push(line);
+			continue;
+		}
+		// Script of the main body = the line with ALL brackets removed (for the mismatch gate).
+		const mainText = line.text.replace(BRACKET_RE, '').replace(/\s+/g, ' ').trim();
+		const mainScript = dominantScript(mainText);
+
+		// Decide per match: a clause whose script DIFFERS from the main body is split out;
+		// a same-script clause is kept inline (never dropped).
+		const splitOut           = [];
+		const toRemove           = [];
+		for (const m of matches) {
+			// The inner capture is whichever alternation group matched (others are undefined).
+			const inner = (m.slice(1).find((g) => g !== undefined) ?? '').trim();
+			if (!inner) continue;
+			if (dominantScript(inner) !== mainScript) {
+				splitOut.push(inner);
+				toRemove.push(m[0]); // the full bracketed span, to strip from the main line
+			}
+		}
+
+		// Build `stripped` = original text minus ONLY the mismatched clauses that were split out.
+		// Same-script clauses survive inside `stripped` (never-drop).
+		let strippedRaw = line.text;
+		for (const span of toRemove) {
+			strippedRaw = strippedRaw.replace(span, '');
+		}
+		const stripped = strippedRaw.replace(/\s+/g, ' ').trim();
+
+		// Whole-line bracket / section marker (nothing left after removing split clauses) → keep
+		// the original line as-is (D-09). Also covers the no-mismatch case where toRemove is empty.
+		if (!stripped) {
+			out.push(line);
+			continue;
+		}
+
+		// quick-261122-ugcb1: the §2.4 explicit end survives the split (the clauses are the same
+		// moment of the song, so they share the parent's window).
+		const endOf = line.end !== undefined ? { end: line.end } : {};
+		out.push({ time: line.time, text: stripped, ...endOf });
+		for (const inner of splitOut) {
+			out.push({ time: line.time, text: inner, fromParen: true, ...endOf });
+		}
+	}
+	return out;
+}
+
+/**
+ * Pure seek-math helper (LYR-01): the fraction `time / duration` to pass to the player's
+ * fraction-based seek, or `null` when the duration is unusable (≤ 0 or non-finite). DOM-free
+ * and store-free so the seek math is node-testable; the component multiplies/guards via this.
+ */
+export function lineSeekFraction(
+	time        ,
+	duration        ,
+	offsetSec = 0
+)                {
+	// quick-260926-mis: a realigned line is sung at `time + offsetSec` (sign convention on
+	// LYRIC_OFFSET_MAX). Floored at 0 so a negative target never leaves this function.
+	return duration > 0 && Number.isFinite(duration) ? Math.max(0, time + offsetSec) / duration : null;
+}
+
+/**
+ * quick-260926-mis — per-song lyric TIME offset (a live recording's talking intro puts the LRC
+ * timestamps out of step with the audio).
+ *
+ * SIGN CONVENTION, the one place it is defined: `offsetSec` POSITIVE = lyrics shifted LATER (the
+ * audio has extra intro), so the lyric clock is `now - offsetSec` and a line is sung at
+ * `line.time + offsetSec`. `activeLineAt` and `lineSeekFraction` apply it; callers only pass it.
+ *
+ * ±600s is a sane bound (±10 min) that also caps a tampered localStorage value.
+ */
+export const LYRIC_OFFSET_MAX = 600;
+
+/** quick-260926-mis: non-finite → 0, clamp ±LYRIC_OFFSET_MAX, round to 0.1s, fold -0 to 0. */
+export function normalizeLyricOffset(n        )         {
+	if (!Number.isFinite(n)) return 0;
+	const c = Math.min(LYRIC_OFFSET_MAX, Math.max(-LYRIC_OFFSET_MAX, n));
+	return Math.round(c * 10) / 10 || 0;
+}
+
+/** quick-260926-mis: always signed, one decimal, U+2212 minus — `+0.0s`, `−2.3s`. */
+export function formatLyricOffset(sec        )         {
+	return (sec < 0 ? '\u2212' : '+') + Math.abs(sec).toFixed(1) + 's';
+}
+
+/**
+ * quick-260920-n6j: where the active lyric line should sit inside the container's scroll-space, plus
+ * the head/tail blank padding `.lyrics` needs so the FIRST and LAST lines can actually reach it.
+ *
+ * The clamp problem: the browser clamps `scrollTop` to `[0, scrollHeight - clientHeight]`, so with no
+ * padding there is nothing to scroll past at either end and the head/tail lines stay stuck at the
+ * pane edge. `padTop` = the anchor offset, so line 1 lands on the anchor at scrollTop 0; `padBottom`
+ * = the space below the anchor, so the last line lands on it at max scroll.
+ *
+ * `padBottom` uses `clientHeight`, NOT `visHeight`: the clamp bound is the scroller's own client
+ * height, while `visHeight` is only the slice of it currently intersecting the viewport (in the HALF
+ * sheet the container spans the whole viewport but is translated down). Padding against the shorter
+ * visible band would under-pad and leave the tail short of the anchor.
+ *
+ * quick-260926-m72: the anchor is a user percent of the visible band (`settings.lyricsAnchor`,
+ * passed in as `anchorPct`): 0 = line top on the band top, 100 = line bottom on the band bottom,
+ * 50 = centred. The phone-closed pin-to-top special case is deleted — the user wants centre in every
+ * sheet state, and centre is now the default of a configurable offset. At 50 the anchor is
+ * bit-identical to the old centre expression (the identity test in lrc.test.ts pins that). DOM-free
+ * and store-free so the layout maths is node-testable.
+ *
+ * Every numeric input is clamped to a finite, non-negative value first: these are live DOM
+ * measurements, and a mid-transition read must never reach the DOM as `NaNpx` or a negative padding.
+ */
+export function lyricAnchorMetrics(m
+
+
+
+
+
+
+ )                                                              {
+	const fin = (n        ) => (Number.isFinite(n) ? Math.max(0, n) : 0);
+	const visTopWithin = fin(m.visTopWithin);
+	const visHeight = fin(m.visHeight);
+	const clientHeight = fin(m.clientHeight);
+	const lineHeight = fin(m.lineHeight);
+	const pct = Math.min(100, fin(m.anchorPct)) / 100;
+	const anchorWithin = visTopWithin + Math.max(0, visHeight - lineHeight) * pct;
+	return {
+		anchorWithin,
+		padTop: Math.max(0, anchorWithin),
+		padBottom: Math.max(0, clientHeight - anchorWithin - lineHeight)
+	};
+}
+
+/**
+ * quick-260919-1we: the currently-sung line at `now`. Lifted VERBATIM out of NowPlaying's inlined
+ * `$derived.by` so the Nowbar's one-line variant runs the identical scan instead of a second copy
+ * that could drift (the 2026-09-12 audit's exact failure mode — four of five copies of a guard
+ * silently lacked a check).
+ *
+ * GROUP CONTRACT — do not "fix" this to return the last of a group. When several lines share a
+ * timestamp (common in CN LRCs that ship the original + an inline translation as two consecutive
+ * entries at the same time, plus splitParenLines' parent + paren clauses) they are all
+ * simultaneously active for the user: it is one moment of the song. So `idx` anchors the group with
+ * its FIRST entry (NowPlaying uses it as the scroll anchor) and `time` is the shared timestamp every
+ * sibling compares itself against (`lines[i].time === time`).
+ *
+ * Before the first timestamp → `{ idx: -1, time: -1 }`. Past the last → the last line stays active
+ * (no wrap, no reset).
+ *
+ * ponytail: O(n) forward scan, re-run once per `timeupdate` (~4 Hz) over tens of lines. Ceiling: a
+ * pathological multi-thousand-line LRC. Upgrade path is a persistent cursor that only walks forward
+ * from the previous index — not worth the seek/scrub invalidation it would need until a profile says
+ * otherwise, and it will not.
+ */
+export function activeLineAt(
+	lines             ,
+	now        ,
+	offsetSec = 0
+)                                {
+	// quick-260926-mis: scan the LYRIC clock (`now - offsetSec`, convention on LYRIC_OFFSET_MAX).
+	// `time` stays the line's OWN timestamp so sibling-active tests are unchanged.
+	const clock = now - offsetSec;
+	let idx = -1;
+	let time = -1;
+	for (let i = 0; i < lines.length; i++) {
+		const t = lines[i].time;
+		if (t > clock) break;
+		if (t > time) {
+			time = t;
+			idx = i;
+		}
+	}
+	return { idx, time };
+}
+
+/**
+ * Infer a quality tag/label from an audio URL's file extension. Lossless extensions
+ * → LOSSLESS; everything else → 320K. Ported verbatim from legacy/index.html:1747-1758.
+ */
+export function inferQualityFromUrl(url               )              {
+	if (!url) return { tag: null, label: '' };
+	const base = url.split('?')[0].toLowerCase();
+	const m = base.match(/\.([a-z0-9]+)$/);
+	const ext = m ? m[1] : '';
+	const losslessExts = ['flac', 'wav', 'ape', 'alac', 'aiff'];
+	if (losslessExts.includes(ext)) {
+		return { tag: 'lossless', label: 'LOSSLESS' };
+	}
+	// 其他一律当作 320K 显示 — everything else displays as 320K.
+	return { tag: '320k', label: '320K' };
+}

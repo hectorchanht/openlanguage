@@ -48,6 +48,9 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSy
 h1{font-size:clamp(30px,6vw,52px);line-height:1.15;font-weight:800;overflow-wrap:break-word}
 .hero p.lede{margin-top:20px;font-size:clamp(16px,2.6vw,20px);color:var(--muted);max-width:640px;overflow-wrap:break-word}
 .status{display:inline-block;margin-top:26px;background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:8px 16px;font-size:14px;max-width:100%;overflow-wrap:break-word}
+.cta{display:inline-flex;align-items:center;min-height:48px;margin-top:26px;padding:10px 24px;border-radius:12px;background:var(--accent);color:var(--accent-ink);font-weight:700;text-decoration:none}
+.cta:hover{filter:brightness(1.08)}
+.cta:focus-visible{outline:2px solid var(--text);outline-offset:3px}
 .status b{color:var(--accent-text)}
 section{padding:34px 0;border-top:1px solid var(--border)}
 h2{font-size:24px;margin-bottom:14px}
@@ -114,7 +117,8 @@ footer.dawn-footer[data-dawn-chrome]{margin-top:48px;padding-top:26px;padding-bo
 <div class="kicker">Dawn Studio</div>
 <h1><span data-lang="en">Learn any language through songs you love</span><span data-lang="zh">透過你鍾意嘅歌，學任何語言</span></h1>
 <p class="lede"><span data-lang="en">Pick one song you love. Split it line by line. Loop one line until it is yours — sung to you by the real artist, never a robot voice.</span><span data-lang="zh">揀一首你鍾意嘅歌，逐行拆開，一行 loop 到入心為止 — 唱俾你聽嘅係原唱真人，唔係機械人聲。</span></p>
-<div class="status"><span data-lang="en">STATUS — <b>Founding — founded 2026-11-19 · grill complete · first release in build</b></span><span data-lang="zh">狀態 — <b>創建中 — 2026-11-19 創立 · 設計拷問已完成 · 第一版開發中</b></span></div>
+<p><a class="cta" href="/learn"><span data-lang="en">Learn your first line</span><span data-lang="zh">學第一句</span></a></p>
+<div class="status"><span data-lang="en">STATUS — <b>First release — Japanese readings, line loop, voice check and spaced review work now. Free, no account.</b></span><span data-lang="zh">狀態 — <b>第一版已推出 — 日文讀音、單句循環、聲音核對、間隔溫習均可使用。免費，毋須帳戶。</b></span></div>
 </div>
 <section><h2><span data-lang="en">What it is</span><span data-lang="zh">呢個係咩</span></h2>
 <div data-lang="en"><p>OpenLanguage was not brainstormed — it was <b>lived first</b>. On the all-nighter of 2026-11-19, its founder looped one Japanese song he loved in OpenMusic — ロストライン (茉ひる · Billy Choi) — using lyric repeat and the ±0.5s lyrics timer to hear a single line head-to-tail, over and over. In about <b>10 minutes</b>, one line went from unreadable to singable, including three kanji readings he had never known. His verdict: real, loved material beats simple circling tasks — one song, one line at a time.</p>

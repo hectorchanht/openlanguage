@@ -1,6 +1,10 @@
 {
   "host": "openlanguage.dawnstudio.app",
-  "functions": [],
+  "functions": [
+    "/api/search",
+    "/api/song",
+    "/api/gloss"
+  ],
   "private": [],
   "public": {}
 }

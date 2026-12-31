@@ -100,6 +100,10 @@ test('publish: every local file the pages point at is on the allowlist', () => {
 
 test('publish: every allowlisted path has a file behind it', () => {
   for (const p of ROUTES.exclude) {
+    if (p.endsWith('/*')) { // a folder published whole: it must exist and hold files
+      assert.ok(fs.readdirSync(path.join(ROOT, p.slice(1, -2))).length, p);
+      continue;
+    }
     const f = p === '/' ? 'index.html' : p.slice(1);
     assert.ok([f, f + '.html'].some((x) => fs.existsSync(path.join(ROOT, x))), p);
   }

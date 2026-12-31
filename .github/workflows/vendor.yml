@@ -1,0 +1,19 @@
+name: vendor
+# app/vendor/ is what scripts/vendor.mjs wrote (every push), and OpenMusic main still has the pinned engine (weekly).
+# Weekly red: OpenMusic changed its engine. Move OPENMUSIC in scripts/vendor.mjs to the new commit, run sync, run npm test.
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'
+permissions:
+  contents: read
+jobs:
+  vendor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/vendor.mjs check ${{ github.event_name == 'schedule' && '--upstream' || '' }}

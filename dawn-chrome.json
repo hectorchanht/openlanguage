@@ -28,6 +28,7 @@
     "tagline": "<strong>OpenLanguage</strong> · <span data-lang=\"en\">Founded 2026-11-19 · A Dawn Studio product · Family: OpenMusic + OpenTeacher (OpenSchool)</span><span data-lang=\"zh\">2026-11-19 創立 · Dawn Studio 產品 · 家族：OpenMusic + OpenTeacher（OpenSchool）</span>"
   },
   "pages": [
-    "index.html"
+    "index.html",
+    "learn.html"
   ]
 }

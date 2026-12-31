@@ -13,8 +13,12 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE, CHROME = ".smoke/check-site.py", "scripts/dawn-chrome.mjs"
 EDGE, ROUTES, ICONS = "functions/_middleware.js", "_routes.json", "scripts/build-icons.mjs"
+READING, VOICE, CORE, TRAD = "app/reading.js", "app/gate.js", "app/core.js", "app/trad.js"
+SEARCH, SONG, GLOSS = "functions/api/search.js", "functions/api/song.js", "functions/api/gloss.js"
 SUITE = {GATE: ".tests/check-site-live.test.mjs", CHROME: ".tests/dawn-chrome.test.mjs",
-         EDGE: ".tests/publish.test.mjs", ROUTES: ".tests/publish.test.mjs", ICONS: ".tests/build-icons.test.mjs"}
+         EDGE: ".tests/publish.test.mjs", ROUTES: ".tests/publish.test.mjs", ICONS: ".tests/build-icons.test.mjs",
+         **{f: ".tests/learn.test.mjs" for f in (READING, VOICE, CORE, TRAD)},
+         **{f: ".tests/api.test.mjs" for f in (SEARCH, SONG, GLOSS)}}
 # (file, exact text that occurs once, replacement)
 BREAKS = [
     (GATE, "if status == 0 or status >= 400:", "if status >= 400:"),
@@ -45,6 +49,31 @@ BREAKS = [
     (ROUTES, '    "/404",\n', '    "/404",\n    "/README.md",\n'),
     (ICONS, "0xedb88320", "0xedb88321"),
     (ICONS, "head[8] = 8; head[9] = 2", "head[8] = 8; head[9] = 6"),
+    (READING, "return inflect(annotateLine(text, tables), tables)", "return annotateLine(text, tables)"),
+    (READING, "parseLRC(dotStamps(lrc))", "parseLRC(lrc)"),
+    (READING, "!CREDIT.test(l.text)", "true"),
+    (READING, "if (l.fromParen || ", "if ("),
+    (READING, "song === 'ja' && [...text]", "true || [...text]"),
+    (READING, "return 'wa'", "return 'ha'"),
+    (READING, "s.variants.includes(pins[s.surface])", "false"),
+    (VOICE, "PASS_SCORE = 0.85", "PASS_SCORE = 0.5"),
+    (VOICE, "if (a.score > best.score)", "if (false)"),
+    (VOICE, "hiragana(String(text)", "(String(text)"),
+    (CORE, "streak < need", "streak < 1"),
+    (CORE, "...(due ? rate(it, Rating.Good, now) : it)", "...rate(it, Rating.Good, now)"),
+    (CORE, "{ ...it, streak: 0 }), event: 'miss'", "it), event: 'miss'"),
+    (CORE, "firstPassMs: it.firstPassMs ?? it.ms", "firstPassMs: it.ms"),
+    (CORE, "Rating.Again", "Rating.Easy"),
+    (CORE, "if (card && isObject(it.data))", "if (isObject(it?.data))"),
+    (TRAD, "while (n > 1 && ", "while (n > 1 || "),
+    (SEARCH, "if (!Array.isArray(rows))", "if (false)"),
+    (SEARCH, ".replace(/^http:/, 'https:')", ""),
+    (SEARCH, "songs.length ? 'public, max-age=300' : 'no-store'", "'public, max-age=300'"),
+    (SONG, "if (!isSongId(id))", "if (false)"),
+    (SONG, "if (lyric.status === 'rejected') throw lyric.reason;", ""),
+    (GLOSS, "if (from && from !== new URL(request.url).origin)", "if (false)"),
+    (GLOSS, "text.length > 200", "false"),
+    (GLOSS, "if (!out?.flags?.[0])", "if (!out)"),
 ]
 
 
