@@ -1,9 +1,10 @@
 # Is the live learning page still working? Songs, lyrics, links and translations come from other people's servers,
-# so they can break with no push here. Every 6 hours the API; once a day the whole learning loop in a real Chrome.
+# so they can break with no push here. Checked after every push and once a day.
+# openmusic.lol challenges GitHub's addresses (Bot Fight Mode), so while that is on this run says "not checked" for
+# the music and skips the browser. The watch that sees it all runs on the agent board: `node .tests/watch.mjs`.
 name: watch
 on:
   schedule:
-    - cron: '23 */6 * * *'
     - cron: '41 5 * * *'
   workflow_dispatch:
   push:
@@ -20,6 +21,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       base: ${{ steps.base.outputs.base }}
+      challenged: ${{ steps.reach.outputs.challenged }}
     steps:
       - uses: actions/checkout@v4
       - id: base
@@ -27,6 +29,12 @@ jobs:
           if [ "$GITHUB_REF_NAME" = main ]; then base=https://openlanguage.dawnstudio.app; else
             base=https://$(printf %s "$GITHUB_REF_NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]/-/g' | cut -c1-28 | sed 's/-*$//').openlanguage-26c.pages.dev; fi
           echo "base=$base" >> "$GITHUB_OUTPUT"
+      - id: reach
+        name: Does OpenMusic let this machine in?
+        run: |
+          if curl -s -o /dev/null -D - https://openmusic.lol/api/auth/session | grep -qi '^cf-mitigated: challenge'; then
+            echo "challenged=true" >> "$GITHUB_OUTPUT"; echo "::warning title=not checked::OpenMusic challenges this address, so the browser run is skipped"
+          else echo "challenged=false" >> "$GITHUB_OUTPUT"; fi
       - name: Wait until this commit is what the site serves
         if: github.event_name == 'push'
         env: { BASE: '${{ steps.base.outputs.base }}' }
@@ -46,14 +54,9 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node .tests/watch.mjs ${{ needs.site.outputs.base }}
-      - name: Is it OpenMusic itself?
-        if: failure()
-        run: |
-          curl -s https://openmusic.lol/cdn-cgi/trace | grep -E 'colo|loc'
-          for u in 'api/auth/session' 'api/netease/search?id=lemon&limit=2'; do curl -s -m 20 -o body -w "$u %{http_code} %{time_total}s " "https://openmusic.lol/$u"; head -c 150 body; echo; done
   browser:
     needs: site
-    if: github.event.schedule != '23 */6 * * *'
+    if: needs.site.outputs.challenged == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
