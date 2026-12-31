@@ -1,5 +1,6 @@
 // The learning engine: readings, the Dictation Gate and the learner core. Offline, no install.
 // The lyric lines here are written for the tests, except the one phrase the founder quotes on the landing page.
+import { ACCOUNT_STR } from '../app/account.js';
 import { STR } from '../app/strings.js';
 import { toTraditional } from '../app/trad.js';
 import { test } from 'node:test';
@@ -204,7 +205,8 @@ test('gate: two sounds in three is not a pass', () => {
 // ---- page copy and translation script
 test('copy: both languages say everything, and Chinese carries no Cantonese or Simplified', () => {
   assert.deepEqual(Object.keys(STR.zh), Object.keys(STR.en));
-  assert.doesNotMatch(Object.values(STR.zh).map(String).join(''), /[咗嘅唔冇喺啲嘢畀撳睇这个说时间会习网络]/);
+  assert.deepEqual(Object.keys(ACCOUNT_STR.zh), Object.keys(ACCOUNT_STR.en));
+  assert.doesNotMatch(Object.values({ ...STR.zh, ...ACCOUNT_STR.zh }).map(String).join(''), /[咗嘅唔冇喺啲嘢畀撳睇这个说时间会习网络]/);
 });
 
 test('translation: Simplified becomes Traditional, longest phrase first, the rest untouched', () => {

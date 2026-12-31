@@ -1,4 +1,6 @@
+import { AccountPanel } from './account.js';
 import * as core from './core.js';
+import { busy, h, icon, put, skeleton } from './dom.js';
 import { judge, PASS_STREAK } from './gate.js';
 import { canListen, listen } from './listen.js';
 import { LineLoop } from './loop.js';
@@ -48,43 +50,6 @@ const uiLang = () => (document.documentElement.lang === 'zh-Hant' ? 'zh' : 'en')
 const t = (k, ...a) => { const s = STR[uiLang()][k]; return typeof s === 'function' ? s(...a) : s; };
 const day = (d) => new Intl.DateTimeFormat(uiLang() === 'zh' ? 'zh-HK' : 'en', { month: 'short', day: 'numeric', weekday: 'short' }).format(d);
 const itemId = (songId, text) => `${songId.includes(':') ? '' : 'netease:'}${songId}:${text}`; // starts with the music source
-
-// ---------------------------------------------------------------- DOM helpers (text only: lyrics and titles are other people's words)
-function h(tag, props = {}, ...kids) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'value') el.value = v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  return put(el, kids);
-}
-/** Replaces what `el` holds; empty slots (null, false) draw nothing. */
-function put(el, ...kids) {
-  el.replaceChildren(...kids.flat(Infinity).filter((x) => x != null && x !== false));
-  return el;
-}
-const ICONS = {
-  play: 'M8 5.5v13l10.5-6.5z', pause: 'M8.5 5.5v13M15.5 5.5v13', prev: 'M14.5 6 8.5 12l6 6', next: 'M9.5 6l6 6-6 6',
-  mic: 'M12 3.5a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5v3', stop: 'M7 7h10v10H7z',
-  check: 'M5 12.5l4.5 4.5L19 7.5', clock: 'M12 7.5V12l3 2M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z', dots: 'M6 12h.01M12 12h.01M18 12h.01', ring: 'M12 6a6 6 0 1 0 0 12 6 6 0 0 0 0-12z',
-};
-function icon(name) {
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('class', 'icon');
-  const p = document.createElementNS(svg.namespaceURI, 'path');
-  p.setAttribute('d', ICONS[name]); svg.append(p);
-  return svg;
-}
-const skeleton = (n, cls) => h('div', { class: 'skeletons', 'aria-hidden': 'true' }, Array.from({ length: n }, () => h('div', { class: `skeleton ${cls}` })));
-
-/** Runs `job` with the button locked and a spinner in place of its icon, until the reply is back. */
-async function busy(button, job) {
-  if (button.disabled) return;
-  button.disabled = true; button.classList.add('busy'); button.setAttribute('aria-busy', 'true');
-  try { await job(); } finally { button.disabled = false; button.classList.remove('busy'); button.removeAttribute('aria-busy'); }
-}
 
 async function api(path, body) {
   const res = await fetch(path, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {});
@@ -176,46 +141,8 @@ function drawHome() {
     due.length ? h('section', {}, h('h2', {}, t('due')), h('p', { class: 'muted' }, t('dueNote')), h('ul', { class: 'rows' }, due.map(lineRow))) : null,
     h('section', { id: 'results', 'aria-live': 'polite' }),
     known.length ? h('section', {}, h('h2', {}, t('learned')), h('ul', { class: 'rows' }, known.map(lineRow))) : null,
-    h('section', { id: 'account' }), footnote());
-  drawResults(); drawAccount();
-}
-
-// ---------------------------------------------------------------- the account: one record on every device
-const signing = { email: '', sent: false, error: null };
-const ACCOUNT_ERROR = { 400: 'badEmail', 401: 'badCode', 429: 'tooMany' };
-
-/** Runs one step of signing in or out behind its button, then shows where that led. */
-const step = (button, job) => busy(button, async () => {
-  signing.error = null;
-  try { await job(); } catch (e) { signing.error = e.message === 'not-saved' ? 'signOutFail' : ACCOUNT_ERROR[e.status] ?? 'accountFail'; }
-}).then(() => { drawAccount(); document.querySelector('#account input')?.focus(); });
-
-function drawAccount() {
-  const box = document.getElementById('account');
-  if (!box) return;
-  if (!sync) { put(box); return; } // storage is blocked: there is nothing to keep
-  const error = signing.error ? h('p', { class: 'notice', role: 'alert' }, t(signing.error)) : null;
-  if (!sync.ready) { put(box, h('h2', {}, t('accountTitle')), skeleton(1, 'skeleton-row')); return; }
-  if (sync.user) {
-    const [cls, word, ic] = { busy: ['learning', 'syncBusy', 'dots'], ok: ['known', 'syncOk', 'check'], failed: ['failed', 'syncFailed', 'clock'] }[sync.state] ?? ['learning', 'syncBusy', 'dots'];
-    put(box, h('h2', {}, t('accountTitle')),
-      h('div', { class: 'account-line' }, h('p', {}, `${t('signedInAs')} `, h('strong', {}, sync.user.email)), h('span', { class: `pill pill-${cls}`, role: 'status' }, icon(ic), t(word))), error,
-      h('div', { class: 'account-line' }, sync.state === 'failed' ? h('button', { class: 'btn', type: 'button', onclick: () => sync.sync() }, t('syncNow')) : null,
-        h('button', { class: 'btn', type: 'button', onclick: (e) => step(e.currentTarget, async () => { await sync.signOut(); Object.assign(signing, { sent: false, email: '' }); }) }, t('signOut'))),
-      h('p', { class: 'fine' }, t('sharedNote')));
-    return;
-  }
-  const field = signing.sent
-    ? h('input', { id: 'code', type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, required: true })
-    : h('input', { id: 'email', type: 'email', autocomplete: 'email', maxlength: 254, required: true, value: signing.email, oninput: () => { signing.email = field.value; } });
-  const button = h('button', { class: 'btn', type: 'submit' }, t(signing.sent ? 'signIn' : 'sendCode'));
-  const send = signing.sent
-    ? async () => { await sync.signIn(signing.email, field.value.trim()); Object.assign(signing, { sent: false }); redrawHome(); }
-    : async () => { signing.email = field.value.trim(); await sync.requestCode(signing.email); signing.sent = true; };
-  put(box, h('h2', {}, t('accountTitle')), h('p', { class: 'muted' }, signing.sent ? t('codeSent', signing.email) : t('accountNote')), error,
-    h('form', { class: 'typed', onsubmit: (e) => { e.preventDefault(); step(button, send); } },
-      h('label', { for: field.id }, t(field.id)), h('div', { class: 'search-line' }, field, button)),
-    signing.sent ? h('button', { class: 'link', type: 'button', onclick: () => { Object.assign(signing, { sent: false, error: null }); drawAccount(); } }, t('otherEmail')) : null);
+    account.box, footnote());
+  drawResults(); account.draw();
 }
 
 function footnote() {
@@ -282,8 +209,7 @@ function selectLine(at, sound = true) {
   stopListening(); dropTake(); voice.pause();
   loop.select(line); // first: it books the time heard so far on the line being left
   Object.assign(view, { at, word: null, result: null, meaning: null, voices: null });
-  const { id, title, artist, seconds } = view.song;
-  setRecord(core.meet(record, itemId(id, line.text), { song: id, title, artist, seconds, text: line.text, tag: tagOf(line) }, Date.now()));
+  meetLine();
   history.replaceState(null, '', songUrl(view.song, line.text));
   if (sound) loop.restart(); else loop.pause();
   render();
@@ -509,7 +435,14 @@ async function sayLine(line, tag) {
   }
 }
 
+/** The open line is in the record. */
+function meetLine() {
+  const line = currentLine(), { id, title, artist, seconds } = view.song;
+  setRecord(core.meet(record, itemId(id, line.text), { song: id, title, artist, seconds, text: line.text, tag: tagOf(line) }, Date.now()));
+}
+
 function submit(line, transcripts, source) {
+  meetLine(); // another tab may have changed the account, and with it the record
   const id = currentId(), before = record.items[id], now = Date.now();
   const spans = spansOf(line), lang = langOf(line), engine = (x) => readLine(x, lang, tables, record.pins);
   const best = transcripts.map((text) => ({ text, ...judge(spans, text, engine) })).sort((a, b) => b.score - a.score)[0];
@@ -540,7 +473,7 @@ function gatePanel(line, tag, item) {
     h('form', { class: 'typed', onsubmit: (e) => { e.preventDefault(); if (field.value.trim()) submit(line, [field.value], 'typed'); else field.focus(); } },
       h('label', { for: 'typed' }, t('typed')), h('div', { class: 'search-line' }, field, h('button', { class: 'btn', type: 'submit' }, t('check')))),
     canListen ? h('p', { class: 'fine' }, t('voiceNote')) : null,
-    item?.card.reps > 0 && core.isDue(item, Date.now()) ? h('button', { class: 'link', type: 'button', onclick: () => { setRecord(core.forget(record, currentId(), Date.now())); view.result = { forgot: true }; render(); } }, t('forget')) : null);
+    item?.card.reps > 0 && core.isDue(item, Date.now()) ? h('button', { class: 'link', type: 'button', onclick: () => { meetLine(); setRecord(core.forget(record, currentId(), Date.now())); view.result = { forgot: true }; render(); } }, t('forget')) : null);
 }
 
 function resultOf(r, item) {
@@ -581,8 +514,10 @@ function route() {
 audio.playbackRate = audio.defaultPlaybackRate = prefs.speed;
 let store = null;
 try { store = localStorage; } catch { /* storage is blocked */ }
-const sync = store && new LearnerSync({ storage: store, get: () => record, set: (r) => { record = r; write(core.STORE_KEY, r); redrawHome(); }, onState: drawAccount });
-document.addEventListener('visibilitychange', () => sync?.sync()); // away: save what is waiting; back: take what is new
+const sync = store && new LearnerSync({ storage: store, get: () => record, set: (r) => { record = r; write(core.STORE_KEY, r); redrawHome(); }, onState: () => account.draw() });
+const account = new AccountPanel(h('section', { id: 'account' }), { sync, lang: uiLang, onSignedIn: redrawHome });
+document.addEventListener('visibilitychange', () => (document.hidden ? sync?.leave() : sync?.resume()));
+addEventListener('online', () => sync?.resume());
 sync?.start();
 addEventListener('popstate', route);
 new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });

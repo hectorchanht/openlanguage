@@ -34,11 +34,6 @@ export const STR = {
     takeTitle: 'Sing it back', takeNote: 'Record yourself, then hear the singer and yourself in turn. Your ear is the judge; no score is given.',
     take: 'Record myself', takeAgain: 'Record again', takeStop: 'Stop recording', compare: 'Singer, then me', takeFail: 'The recording did not work. Close other apps that use the microphone and try again.',
     takePrivate: 'The recording stays in this page and is gone when you leave the line.',
-    accountTitle: 'Keep your progress on every device', accountNote: 'Sign in with your Dawn account, the same one as OpenMusic. No password: OpenMusic emails you a 6-digit code. A new email opens a new account.',
-    email: 'Email', sendCode: 'Email me a code', code: '6-digit code', codeSent: (e) => `OpenMusic sent a code to ${e}. It works for 15 minutes.`, signIn: 'Sign in', otherEmail: 'Use another email',
-    badEmail: 'That does not look like an email address.', badCode: 'That code is wrong or has expired. Check the newest email, or ask for a new code.', tooMany: 'Too many tries. Wait 10 minutes and try again.', accountFail: 'The account service did not answer. Try again in a moment.',
-    signedInAs: 'Signed in as', syncBusy: 'Saving', syncOk: 'Saved to your account', syncFailed: 'Not saved yet', syncNow: 'Save now', signOut: 'Sign out',
-    signOutFail: 'Your newest progress is not saved yet, so you are still signed in. Check your connection and try again.', sharedNote: 'Lines you learned stay in this browser after you sign out.',
     storageFull: 'This browser is not saving your progress. Private mode or full storage is the usual reason.',
   },
   zh: {
@@ -75,11 +70,6 @@ export const STR = {
     takeTitle: '跟着唱', takeNote: '錄下自己的歌聲，再與原唱輪流聽。由耳朵判斷，不設評分。',
     take: '錄下自己', takeAgain: '重新錄音', takeStop: '停止錄音', compare: '先原唱，後自己', takeFail: '錄音未能完成。請關閉其他使用咪高峰的程式後重試。',
     takePrivate: '錄音只留在此頁，離開此句即消失。',
-    accountTitle: '在每部裝置延續進度', accountNote: '以 Dawn 帳戶登入，與 OpenMusic 同一帳戶。毋須密碼：OpenMusic 會以電郵寄出 6 位數字登入碼。新電郵會開立新帳戶。',
-    email: '電郵', sendCode: '寄出登入碼', code: '6 位數字登入碼', codeSent: (e) => `OpenMusic 已將登入碼寄往 ${e}，15 分鐘內有效。`, signIn: '登入', otherEmail: '改用其他電郵',
-    badEmail: '電郵格式不正確。', badCode: '登入碼不正確或已過期。請查看最新一封電郵，或重新索取。', tooMany: '嘗試次數過多，請於 10 分鐘後再試。', accountFail: '帳戶服務沒有回應，請稍後再試。',
-    signedInAs: '已登入', syncBusy: '儲存中', syncOk: '已存至帳戶', syncFailed: '尚未儲存', syncNow: '立即儲存', signOut: '登出',
-    signOutFail: '最新進度尚未儲存，故仍保持登入。請檢查網絡後重試。', sharedNote: '登出後，已學的句子仍留在此瀏覽器。',
     storageFull: '此瀏覽器未能儲存進度，通常因私密模式或儲存空間已滿。',
   },
 };

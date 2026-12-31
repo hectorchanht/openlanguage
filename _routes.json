@@ -6,10 +6,12 @@
   "exclude": [
     "/",
     "/404",
+    "/app/account.js",
     "/app/app.css",
     "/app/app.js",
     "/app/core.js",
     "/app/dawn-analytics.js",
+    "/app/dom.js",
     "/app/gate.js",
     "/app/lang.js",
     "/app/listen.js",

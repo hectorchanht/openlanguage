@@ -14,7 +14,7 @@ Dawn Studio 產品。`/` 為介紹頁；`/learn` 為學習頁：搜尋歌曲 →
 
 - 測試：`npm test`；`python3 .tests/mutation-check.py` 證明測試能失敗。
 - 本地執行：`npx wrangler pages dev .`，然後開啟 `/learn`。
-- `app/`：學習頁。`reading.js` 讀音、`gate.js` 聲音核對、`core.js` 學習紀錄（與語言及歌曲無關，可供 OpenAcademy 共用）、`loop.js` 單句循環、`sync.js` 帳戶同步、`versions.js` 同句異聲、`take.js` 錄音對聽。
+- `app/`：學習頁。`reading.js` 讀音、`gate.js` 聲音核對、`core.js` 學習紀錄（與語言及歌曲無關，可供 OpenAcademy 共用）、`loop.js` 單句循環、`sync.js` 帳戶同步、`account.js` 登入面板（兩站共用）、`versions.js` 同句異聲、`take.js` 錄音對聽。
 - `app/vendor/`：由 `node scripts/vendor.mjs sync` 從固定版本產生（OpenMusic 的歌詞與振假名引擎、ts-fsrs、wanakana、tongwen-dict），不可手改。
 - `functions/api/`：通往 OpenMusic API 的唯一入口（Netease 及 QQ 搜尋、歌詞、播放連結、翻譯、帳戶）。
 - 新增檔案後，須以 dawn-publish `sync` 更新 `_routes.json`，否則線上為 404。

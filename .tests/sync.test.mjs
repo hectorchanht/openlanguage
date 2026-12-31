@@ -122,7 +122,7 @@ test('account: one visitor gets 3 codes and 10 guesses in 10 minutes, the next v
 });
 
 test('doors: only our two sites may write or read across sites', async () => {
-  const cookie = signedIn(1, 'u'), put = { method: 'PUT', cookie, body: { base: 0, record: core.emptyRecord() } };
+  const cookie = signedIn(1, 'u'), put = { method: 'PUT', cookie, body: { owner: 'openmusic:u', base: 0, record: core.emptyRecord() } };
   for (const origin of ['https://evil.dawnstudio.app', 'https://openacademy.dawnstudio.app.evil.example', 'null']) {
     assert.equal((await hit('/api/learner', { ...put, origin })).status, 403, origin);
     const read = await hit('/api/learner', { cookie, origin });
@@ -136,7 +136,7 @@ test('doors: only our two sites may write or read across sites', async () => {
 
 test('learner: signed out is 401; a write names the rev it read, or gets the newer copy back', async () => {
   assert.equal((await hit('/api/learner')).status, 401);
-  const cookie = signedIn(1, 'u'), put = async (base, record) => { const r = await hit('/api/learner', { method: 'PUT', cookie, body: { base, record } }); return [r.status, await r.json()]; };
+  const cookie = signedIn(1, 'u'), put = async (base, record) => { const r = await hit('/api/learner', { method: 'PUT', cookie, body: { owner: 'openmusic:u', base, record } }); return [r.status, await r.json()]; };
   assert.deepEqual(await (await hit('/api/learner', { cookie })).json(), { owner: 'openmusic:u', rev: 0, record: core.emptyRecord() });
   const one = meet(core.emptyRecord(), 'one'), two = meet(core.emptyRecord(), 'two');
   assert.deepEqual(await put(0, one), [200, { rev: 1 }]);
@@ -151,8 +151,8 @@ test('learner: signed out is 401; a write names the rev it read, or gets the new
 test('learner: a body that is no record is refused, broken parts are not stored', async () => {
   const cookie = signedIn(1, 'u'), put = (body) => hit('/api/learner', { method: 'PUT', cookie, body });
   for (const bad of ['{', 'null', {}, { base: 0 }, { base: '0', record: core.emptyRecord() }, { base: -1, record: core.emptyRecord() }, { base: 0, record: { v: 2 } }]) assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
-  assert.equal((await put('x'.repeat(600_001))).status, 413);
-  await put({ base: 0, record: { v: 1, items: { bad: { card: 1 } }, pins: { x: 5 }, extra: 'x' } });
+  assert.equal((await put('空'.repeat(640_000))).status, 413);
+  await put({ owner: 'openmusic:u', base: 0, record: { v: 1, items: { bad: { card: 1 } }, pins: { x: 5 }, extra: 'x' } });
   assert.equal(db.prepare('SELECT record FROM learners').get().record, JSON.stringify(core.emptyRecord()));
 });
 
@@ -204,17 +204,56 @@ test('sync: an attempt made while a sync is running is not lost', async () => {
   assert.deepEqual(Object.keys(JSON.parse(db.prepare('SELECT record FROM learners').get().record).items).sort(), ['first', 'late']);
 });
 
-test('sync: another account in the same browser neither sees nor inherits the first one', async () => {
+const stored = () => Object.fromEntries(db.prepare('SELECT owner, record FROM learners').all().map((r) => [r.owner, Object.keys(JSON.parse(r.record).items).sort().join()]));
+
+test('sync: signing out leaves an empty browser; the next person neither sees nor feeds the first account', async () => {
   const d = device(); d.record = meet(d.record, 'mine');
   await enter(d, 'a'); await d.sync.signOut();
-  d.record = meet(d.record, 'after sign-out'); // still a's browser copy
-  await enter(d, 'b');
   assert.deepEqual(Object.keys(d.record.items), []);
+  d.record = meet(d.record, 'b before sign-in');
+  await enter(d, 'b');
   d.record = meet(d.record, 'theirs'); await d.sync.sync(); await d.sync.signOut();
   await enter(d, 'a');
-  assert.deepEqual(Object.keys(d.record.items).sort(), ['after sign-out', 'mine']);
-  const rows = Object.fromEntries(db.prepare('SELECT owner, record FROM learners').all().map((r) => [r.owner, Object.keys(JSON.parse(r.record).items).sort().join()]));
-  assert.deepEqual(rows, { 'openmusic:u-a': 'after sign-out,mine', 'openmusic:u-b': 'theirs' });
+  assert.deepEqual(Object.keys(d.record.items), ['mine']);
+  assert.deepEqual(stored(), { 'openmusic:u-a': 'mine', 'openmusic:u-b': 'b before sign-in,theirs' });
+});
+
+test('sync: an account changed by another tab between read and write does not mix two records', async () => {
+  const d = device(), other = device();
+  d.record = meet(d.record, 'a-line'); await enter(d, 'a'); d.record = meet(d.record, 'a-new'); // both accounts are at rev 1
+  await enter(other, 'b'); other.record = meet(other.record, 'b-line'); await other.sync.sync();
+  let swapped = false;
+  d.before = async (method) => { if (method === 'PUT' && !swapped) { swapped = true; d.jar.cookie = other.jar.cookie; } };
+  await d.sync.sync();
+  assert.ok(swapped);
+  assert.deepEqual(stored(), { 'openmusic:u-a': 'a-line', 'openmusic:u-b': 'b-line' });
+  assert.deepEqual(Object.keys(d.record.items), ['b-line']);
+  assert.ok(JSON.parse(d.store.get('dawn-learner-v1@openmusic:u-a')).items['a-new'], 'kept for its owner');
+});
+
+test('sync: a closing page saves with one request, and only when there is something to save', async () => {
+  const d = device(); await enter(d);
+  const calls = []; d.before = async (method) => { calls.push(method); };
+  await d.sync.leave(); assert.deepEqual(calls, []);
+  d.record = meet(d.record, 'last'); d.sync.changed(); await d.sync.leave();
+  assert.deepEqual([calls, stored()], [['PUT'], { 'openmusic:u-a': 'last' }]);
+  d.record = meet(d.record, 'again'); d.sync.changed(); await d.sync.leave();
+  assert.equal(stored()['openmusic:u-a'], 'again,last', 'the next one knows the new rev');
+});
+
+test('sync: signing out unsaved keeps the work for the next sign-in; a first look that failed is asked again', async () => {
+  const d = device(); await enter(d);
+  d.record = meet(d.record, 'unsaved');
+  d.before = async (method) => { if (method === 'PUT') throw new Error('too-large'); };
+  await assert.rejects(d.sync.signOut(), /not-saved/);
+  await d.sync.signOut({ unsaved: true });
+  assert.deepEqual([d.sync.user, Object.keys(d.record.items)], [null, []]);
+  d.before = null; await enter(d);
+  assert.equal(stored()['openmusic:u-a'], 'unsaved');
+  const late = device({ jar: d.jar }); down = true; await late.sync.start();
+  assert.deepEqual([late.sync.user, late.sync.state], [null, 'failed']);
+  down = false; await late.sync.resume();
+  assert.deepEqual(Object.keys(late.record.items), ['unsaved']);
 });
 
 test('sync: a failed save says so and keeps the record; signing out waits for a save', async () => {
@@ -228,4 +267,6 @@ test('sync: a failed save says so and keeps the record; signing out waits for a 
   down = false; sessions.clear();
   assert.equal(await d.sync.sync(), false);
   assert.deepEqual([d.sync.user, d.sync.state], [null, 'off'], 'a session ended elsewhere is a sign-out');
+  const e = device(); await enter(e); sessions.clear();
+  await e.sync.signOut(); assert.equal(e.sync.user, null, 'an expired session can still be signed out of');
 });

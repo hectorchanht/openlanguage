@@ -14,7 +14,7 @@ No build and no `npm install`; Cloudflare Pages serves this repo as it is. Needs
 
 - Tests: `npm test`; `python3 .tests/mutation-check.py` proves they can fail.
 - Run it: `npx wrangler pages dev .`, then open `/learn`.
-- `app/`: the learning page. `reading.js` readings, `gate.js` the voice check, `core.js` the learner record (knows nothing of songs or languages, so OpenAcademy can share it), `loop.js` the line loop, `sync.js` the account sync, `versions.js` the same line by other singers, `take.js` the sing-back recording.
+- `app/`: the learning page. `reading.js` readings, `gate.js` the voice check, `core.js` the learner record (knows nothing of songs or languages, so OpenAcademy can share it), `loop.js` the line loop, `sync.js` the account sync, `account.js` its sign-in panel (both sites use it), `versions.js` the same line by other singers, `take.js` the sing-back recording.
 - `app/vendor/`: written by `node scripts/vendor.mjs sync` from pinned versions (OpenMusic's lyric and furigana engines, ts-fsrs, wanakana, tongwen-dict). Never edit it by hand.
 - `functions/api/`: the only door to the OpenMusic API (Netease and QQ search, lyrics, play link, translation, account).
 - After adding a file, update `_routes.json` with dawn-publish `sync`; until then it answers 404 live.

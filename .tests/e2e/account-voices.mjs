@@ -73,6 +73,6 @@ assert.equal(await q.locator('a.row[href*="song="]').evaluateAll((x) => x.filter
 // a failure is said, and signing out does not lose anything
 cloud.down = true; await p.locator('#account .btn').last().click(); await p.waitForSelector('#account [role=alert]'); assert.ok(await p.locator('#account .pill-failed').count()); await fits(p, 'failed'); await snap(p, 'a6-failed');
 cloud.down = false; await p.locator('#account .btn').last().click(); await p.waitForSelector('#email');
-assert.ok(await p.evaluate(() => localStorage.getItem('dawn-learner-owner') === 'openmusic:u')); log('signed out');
+assert.ok(await p.evaluate(() => !localStorage.getItem('dawn-learner-owner') && !document.querySelector('a.row[href*="line="]'))); log('signed out, browser empty');
 assert.deepEqual(errs, []); console.log('OK');
 await b.close();
