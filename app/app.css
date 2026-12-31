@@ -22,6 +22,8 @@ section{margin-top:32px}
 .icon{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 :focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
 /* controls */
 button,input,select{font:inherit;color:inherit}
 button,select{cursor:pointer}

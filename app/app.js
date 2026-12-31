@@ -26,12 +26,18 @@ let record = core.parseRecord(read(core.STORE_KEY));
 const prefs = readPrefs();
 const setRecord = (r) => { record = r; write(core.STORE_KEY, r); };
 const savePrefs = () => write(PREFS_KEY, prefs);
-// Another tab learned something: take its record, never overwrite it with this tab's older copy.
-addEventListener('storage', (e) => { if (e.key === core.STORE_KEY) { record = core.parseRecord(e.newValue); if (view.name === 'home') render(); } });
+// Another tab learned or changed something: take it, never overwrite it with this tab's older copy.
+addEventListener('storage', (e) => {
+  if (e.key === PREFS_KEY) Object.assign(prefs, readPrefs());
+  if (e.key !== core.STORE_KEY) return;
+  record = core.parseRecord(e.newValue);
+  if (view.name === 'home' && document.activeElement?.id !== 'q') render(); // a redraw would break an input method mid-word
+});
 
 let view = { name: 'home', query: '', results: null, status: 'idle' };
 let tables = null;
 const glosses = new Map();
+let session = null; // the microphone, while it listens
 
 const uiLang = () => (document.documentElement.lang === 'zh-Hant' ? 'zh' : 'en');
 const t = (k, ...a) => { const s = STR[uiLang()][k]; return typeof s === 'function' ? s(...a) : s; };
@@ -83,7 +89,10 @@ async function api(path, body) {
 
 // ---------------------------------------------------------------- the player
 const loop = new LineLoop(audio, {
-  onState: () => drawTransport(),
+  onState: (playing) => {
+    if (playing && session) { stopListening(); render(); } // the singer must never answer for the learner
+    else drawTransport();
+  },
   onHeard: (ms) => { const id = view.name === 'song' && currentId(); if (id && record.items[id]) setRecord(core.addTime(record, id, ms)); },
   onError: () => { if (view.name === 'song') { view.audioError = true; drawTransport(); } },
 });
@@ -92,13 +101,13 @@ const loop = new LineLoop(audio, {
 let searchRun = 0;
 async function search(q) {
   const run = ++searchRun;
-  Object.assign(view, { query: q, status: 'loading', results: null });
+  const home = Object.assign(view, { query: q, status: 'loading', results: null });
   drawResults();
   let next;
   try { next = { status: 'done', results: (await api(`/api/search?q=${encodeURIComponent(q)}`)).songs }; } catch { next = { status: 'error', results: null }; }
-  if (run !== searchRun || view.name !== 'home') return;
-  Object.assign(view, next);
-  drawResults();
+  if (run !== searchRun) return;
+  Object.assign(home, next); // kept for Back, even when a song is open by now
+  if (view === home) drawResults();
 }
 
 const songRow = (s) => h('li', {}, h('a', { class: 'row', href: songUrl(s), onclick: (e) => go(e, s) },
@@ -123,9 +132,9 @@ const lineRow = (it) => h('li', {}, h('a', { class: 'row', href: songUrl(it.data
 function drawHome() {
   const now = Date.now(), due = core.dueItems(record, now);
   const known = Object.entries(record.items).map(([id, it]) => ({ id, ...it })).filter((it) => it.card.reps > 0 && !core.isDue(it, now));
-  const field = h('input', { id: 'q', type: 'search', name: 'q', autocomplete: 'off', enterkeyhint: 'search', maxlength: 100, value: view.query });
+  const field = h('input', { id: 'q', type: 'search', name: 'q', autocomplete: 'off', enterkeyhint: 'search', maxlength: 100, value: view.draft ?? view.query, oninput: () => { view.draft = field.value; } });
   const button = h('button', { class: 'btn btn-primary', type: 'submit' }, t('search'));
-  put(app, 
+  put(app,
     h('h1', {}, t('title')), h('p', { class: 'lede' }, t('lede')),
     h('form', { class: 'search', role: 'search', onsubmit: (e) => { e.preventDefault(); const q = field.value.trim(); if (q) busy(button, () => search(q)); else field.focus(); } },
       h('label', { for: 'q' }, t('searchLabel')), h('div', { class: 'search-line' }, field, button)),
@@ -198,8 +207,8 @@ function selectLine(at, sound = true) {
   const line = view.lines[at];
   if (!line) return;
   stopListening();
+  loop.select(line); // first: it books the time heard so far on the line being left
   Object.assign(view, { at, word: null, result: null, meaning: null });
-  loop.select(line);
   const { id, title, artist, seconds } = view.song;
   setRecord(core.meet(record, itemId(id, line.text), { song: id, title, artist, seconds, text: line.text, tag: tagOf(line) }, Date.now()));
   history.replaceState(null, '', songUrl(view.song, line.text));
@@ -310,7 +319,6 @@ async function gloss(key, text) {
 }
 
 // ---------------------------------------------------------------- the Dictation Gate
-let session = null;
 function stopListening() { const s = session; session = null; s?.abort(); }
 
 const MIC_ERROR = { 'not-allowed': 'micDenied', 'service-not-allowed': 'micDenied', 'no-speech': 'micNone', aborted: 'micNone' };
@@ -330,6 +338,7 @@ async function sayLine(line, tag) {
     session = null;
     view.result = { error: MIC_ERROR[e.message] ?? 'micFail' };
     render();
+    announce(t(view.result.error));
   }
 }
 
@@ -343,18 +352,22 @@ function submit(line, transcripts) {
   view.result = { ...best, event, kept: event === 'recalled' && !core.isDue(before, now), first };
   if (event === 'recalled') globalThis.DA?.track('line_recalled', { lang, first_time: first, listen_minutes: Math.round(next.items[id].firstPassMs / 6e4) });
   render();
+  announce(document.querySelector('.result').innerText);
 }
+
+// Outside the redrawn page: a screen reader reads a live region only when the region itself stays.
+const announce = (text) => { document.getElementById('said').textContent = text; };
 
 function gatePanel(line, tag, item) {
   const r = view.result, streak = r?.event === 'recalled' ? PASS_STREAK : item?.streak ?? 0;
-  const field = h('input', { id: 'typed', type: 'text', lang: tag, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 300 });
+  const field = h('input', { id: 'typed', 'data-line': view.at, type: 'text', lang: tag, autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', maxlength: 300 });
   return h('section', { class: 'gate' },
     h('div', { class: 'gate-head' }, h('h2', {}, t('sayTitle')),
       h('span', { class: 'streak', role: 'img', 'aria-label': `${streak} / ${PASS_STREAK}` }, Array.from({ length: PASS_STREAK }, (_, i) => h('span', { class: i < streak ? 'dot on' : 'dot' }, i < streak ? icon('check') : null)))),
     h('p', { class: 'muted' }, t('sayNote')),
     canListen ? h('button', { class: `btn btn-say${session ? ' live' : ''}`, type: 'button', onclick: () => sayLine(line, tag) }, icon(session ? 'stop' : 'mic'), session ? `${t('listening')} · ${t('stop')}` : t('say'))
       : h('p', { class: 'muted' }, t('micMissing')),
-    h('div', { class: 'result', 'aria-live': 'polite' }, r ? resultOf(r, item) : null),
+    h('div', { class: 'result' }, r ? resultOf(r, item) : null),
     h('form', { class: 'typed', onsubmit: (e) => { e.preventDefault(); if (field.value.trim()) submit(line, [field.value]); else field.focus(); } },
       h('label', { for: 'typed' }, t('typed')), h('div', { class: 'search-line' }, field, h('button', { class: 'btn', type: 'submit' }, t('check')))),
     canListen ? h('p', { class: 'fine' }, t('voiceNote')) : null,
@@ -362,7 +375,7 @@ function gatePanel(line, tag, item) {
 }
 
 function resultOf(r, item) {
-  if (r.error) return h('p', { class: 'notice', role: 'alert' }, t(r.error));
+  if (r.error) return h('p', { class: 'notice' }, t(r.error));
   if (r.forgot) return h('p', {}, t('forgot'));
   const said = { miss: () => t('miss'), pass: () => t('pass'), recalled: () => `${t(r.kept ? 'kept' : 'recalled')} ${day(item.card.due)}` }[r.event]();
   return [h('p', { class: `verdict verdict-${r.event}` }, icon(r.event === 'miss' ? 'ring' : 'check'), said),
@@ -374,14 +387,14 @@ function resultOf(r, item) {
 // ---------------------------------------------------------------- routing and drawing
 const focusable = () => [...app.querySelectorAll('a[href],button,input,select')];
 function render() {
-  const typed = document.getElementById('typed')?.value;
+  const old = document.getElementById('typed'), named = document.activeElement?.dataset?.id;
   // A redraw replaces the elements; keyboard focus goes back to the control in the same place.
   const at = focusable().indexOf(document.activeElement), tag = document.activeElement?.tagName;
   if (view.name === 'home') drawHome(); else drawSong();
-  const same = at >= 0 ? focusable()[at] : null;
+  const same = named ? app.querySelector(`[data-id="${named}"]`) : at >= 0 ? focusable()[at] : null;
   if (same?.tagName === tag) same.focus({ preventScroll: true });
   const again = document.getElementById('typed');
-  if (again && typed && !view.result) again.value = typed;
+  if (again && old?.dataset.line === again.dataset.line && !view.result) again.value = old.value;
 }
 
 function route() {

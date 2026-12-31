@@ -187,13 +187,18 @@ test('core: a record survives storage; broken parts are dropped, not the rest', 
   [r] = passTimes(r, PASS_STREAK, T0);
   assert.deepEqual(core.parseRecord(JSON.stringify(r)), r);
   const dirty = JSON.parse(JSON.stringify(r));
-  dirty.items.b = { card: { due: 'never' } }; dirty.items.c = null; dirty.pins.bad = 7;
+  dirty.items.b = { card: { due: 'never' } }; dirty.items.c = null; dirty.items.d = { data: {}, card: { due: 'never' } }; dirty.pins.bad = 7;
   assert.deepEqual(core.parseRecord(JSON.stringify(dirty)), r);
   for (const bad of [null, '', '{', '[]', '{"v":9}']) assert.deepEqual(core.parseRecord(bad), core.emptyRecord());
 });
 
 test('vendor: hiragana folding keeps Latin words and folds katakana', () => {
   assert.equal(hiragana('ロスト love'), 'ろすと love');
+});
+
+test('gate: two sounds in three is not a pass', () => {
+  const r = judge(read(FOUNDING), 'あの日描いた想い', read);
+  assert.ok(r.score > 0.5 && !r.passed, String(r.score));
 });
 
 // ---- page copy and translation script

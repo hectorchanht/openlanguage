@@ -133,7 +133,7 @@ export function songLines(lrc, durationSec = 0) {
   const all = splitParenLines(reorderPairs(parseLRC(dotStamps(lrc)))).filter((l) => !CREDIT.test(l.text));
   const main = [];
   for (const l of all) {
-    if (l.fromParen || (main.length && main[main.length - 1].time === l.time)) continue;
+    if (main.length && main[main.length - 1].time === l.time) continue; // a translation shares its line's time
     main.push(l);
   }
   return main.map((l, i) => ({ i, text: l.text, start: l.time, end: sungEndAt(main, i, durationSec) }))

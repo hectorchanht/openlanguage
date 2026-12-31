@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE, CHROME = ".smoke/check-site.py", "scripts/dawn-chrome.mjs"
@@ -52,7 +53,7 @@ BREAKS = [
     (READING, "return inflect(annotateLine(text, tables), tables)", "return annotateLine(text, tables)"),
     (READING, "parseLRC(dotStamps(lrc))", "parseLRC(lrc)"),
     (READING, "!CREDIT.test(l.text)", "true"),
-    (READING, "if (l.fromParen || ", "if ("),
+    (READING, "main[main.length - 1].time === l.time", "false"),
     (READING, "song === 'ja' && [...text]", "true || [...text]"),
     (READING, "return 'wa'", "return 'ha'"),
     (READING, "s.variants.includes(pins[s.surface])", "false"),
@@ -65,8 +66,8 @@ BREAKS = [
     (CORE, "firstPassMs: it.firstPassMs ?? it.ms", "firstPassMs: it.ms"),
     (CORE, "Rating.Again", "Rating.Easy"),
     (CORE, "if (card && isObject(it.data))", "if (isObject(it?.data))"),
-    (TRAD, "while (n > 1 && ", "while (n > 1 || "),
-    (SEARCH, "if (!Array.isArray(rows))", "if (false)"),
+    (TRAD, "let n = Math.min(MAX_PHRASE, text.length - i)", "let n = 1"),
+    (SEARCH, "res.ok ? await res.json() : null", "[]"),
     (SEARCH, ".replace(/^http:/, 'https:')", ""),
     (SEARCH, "songs.length ? 'public, max-age=300' : 'no-store'", "'public, max-age=300'"),
     (SONG, "if (!isSongId(id))", "if (false)"),
@@ -78,19 +79,21 @@ BREAKS = [
 
 
 def red(repo, suite):
-    return subprocess.run(["node", "--test", suite], cwd=repo, capture_output=True).returncode != 0
+    try:
+        return subprocess.run(["node", "--test", suite], cwd=repo, capture_output=True, timeout=60).returncode != 0
+    except subprocess.TimeoutExpired:
+        return True  # a break that hangs the code is caught too
 
 
-def main():
-    bad = 0
+def check(suite):
+    """Every break of one suite, in its own copy of the repo. Returns the report lines and the number not caught."""
+    lines, bad = [], 0
     with tempfile.TemporaryDirectory() as tmp:
         repo = os.path.join(tmp, "repo")
-        shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", ".claude", ".codegraph", "node_modules"))
-        for suite in SUITE.values():
-            if red(repo, suite):
-                print("suite is red before any break:", suite)
-                return 2
-        for file, old, new in BREAKS:
+        shutil.copytree(ROOT, repo, ignore=shutil.ignore_patterns(".git", ".claude", ".codegraph", ".wrangler", "node_modules"))
+        if red(repo, suite):
+            return ["suite is red before any break: " + suite], 1
+        for file, old, new in [b for b in BREAKS if SUITE[b[0]] == suite]:
             path = os.path.join(repo, file)
             with open(path, encoding="utf-8") as f:
                 src = f.read()
@@ -99,12 +102,21 @@ def main():
             else:
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(src.replace(old, new))
-                state = "caught" if red(repo, SUITE[file]) else "SURVIVED"
+                state = "caught" if red(repo, suite) else "SURVIVED"
                 with open(path, "w", encoding="utf-8") as f:
                     f.write(src)
             bad += state != "caught"
-            print("%-8s %s: %r -> %r" % (state, file, old, new))
-    print("%d/%d caught" % (len(BREAKS) - bad, len(BREAKS)))
+            lines.append("%-8s %s: %r -> %r" % (state, file, old, new))
+    return lines, bad
+
+
+def main():
+    bad = 0
+    with ThreadPoolExecutor(4) as pool:
+        for lines, n in pool.map(check, sorted(set(SUITE.values()))):
+            print("\n".join(lines), flush=True)
+            bad += n
+    print("%d breaks, %d not caught" % (len(BREAKS), bad))
     return 1 if bad else 0
 
 

@@ -52,6 +52,11 @@ test('song: no direct link still plays through the backup; untimed text is no ly
   assert.deepEqual([r.status, r.body.lrc, r.body.audio], [200, '', null]);
 });
 
+test('song: lyrics that could not be fetched are an error, not a song without lyrics', async () => {
+  upstream((u) => (u.includes('/lrc') ? new Response('x', { status: 500 }) : Response.json({ url: 'https://cdn/x.mp3' })));
+  assert.equal((await get(song, '/api/song?id=12')).status, 502);
+});
+
 test('song: only a numeric id reaches OpenMusic', async () => {
   upstream(() => Response.json({}));
   for (const id of ['', '1/../../x', '1&x=2', 'abc']) assert.equal((await get(song, '/api/song?id=' + encodeURIComponent(id))).status, 400, id);
