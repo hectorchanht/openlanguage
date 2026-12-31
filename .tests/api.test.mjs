@@ -71,6 +71,16 @@ test('gloss: returns the meaning; an untranslated echo is an error, not a meanin
   assert.equal((await post({ text: '空', to: 'en' })).status, 502);
 });
 
+test('gloss: one visitor gets 40 a minute, and the next visitor is not affected', async () => {
+  upstream(() => Response.json({ translated: ['天空'], flags: [true] }));
+  const from = (ip) => post({ text: '空', to: 'zh-Hant' }, { 'cf-connecting-ip': ip }).then((r) => r.status);
+  const all = await Promise.all(Array.from({ length: 50 }, () => from('203.0.113.1')));
+  assert.equal(all.filter((s) => s === 200).length, 40);
+  assert.equal(all.filter((s) => s === 429).length, 10);
+  assert.equal(asked.length, 40, 'a refused call never reaches OpenMusic');
+  assert.equal(await from('203.0.113.2'), 200);
+});
+
 test('gloss: other sites, long text and unknown languages are refused before any paid call', async () => {
   upstream(() => Response.json({}));
   assert.equal((await post({ text: '空', to: 'en' }, { origin: 'https://evil.example' })).status, 403);

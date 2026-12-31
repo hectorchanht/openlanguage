@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT = fileURLToPath(new URL('../app/vendor/', import.meta.url));
-const OPENMUSIC = '1ff39ed3e898fb17e350343795ea021640bdca58';
+const OPENMUSIC = '12ba7710cd7b5dab69a2613ecf33681eca11877f';
 const raw = (ref, f) => `https://raw.githubusercontent.com/hectorchanht/openmusic/${ref}/src/lib/services/${f}`;
 const NPM = [
   { out: 'ts-fsrs.js', pkg: 'ts-fsrs@5.4.2', file: 'dist/index.mjs', licence: 'MIT' },
@@ -28,6 +28,7 @@ const SHARED = [
   { out: 'words.json', file: 'furigana/words.json' },
   { out: 'kanji.json', file: 'furigana/kanji.json' },
   { out: 'variants.json', file: 'furigana/variants.json' },
+  { out: 'rate-limit.js', file: '../proxy/rate-limit.ts' },
 ];
 const md5 = (b) => createHash('md5').update(b).digest('hex');
 
