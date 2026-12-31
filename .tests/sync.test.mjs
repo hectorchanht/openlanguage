@@ -40,6 +40,9 @@ test('merge: the last attempt decides, so an old copy cannot bring a forgotten l
   const both = core.mergeRecords(known, forgot);
   assert.equal(both.items.a.wins, 0);
   assert.equal(+both.items.a.card.due, +forgot.items.a.card.due);
+  const two = core.attempt(core.attempt(meet(core.emptyRecord(), 'b'), 'b', true, NEED, T0).record, 'b', true, NEED, T0).record;
+  const missed = core.attempt(two, 'b', false, NEED, T0 + 1).record;
+  assert.equal(core.mergeRecords(two, missed).items.b.streak, 0, 'a miss after two passes stays a miss');
 });
 
 test('merge: a record written before merging existed still merges', () => {
