@@ -12,7 +12,7 @@ export const json = (body, status = 200, cache = 'no-store') =>
 export const door = (handler) => async (ctx) => {
   try { return await handler(ctx); } catch (e) {
     console.error('openmusic:', e?.name, e?.message);
-    return json({ error: 'openmusic-unreachable' }, 502);
+    return json({ error: 'openmusic-unreachable', why: e instanceof SyntaxError ? e.name : `${e?.name}: ${e?.message}`.slice(0, 120) }, 502); // for watch.mjs; a parse error would quote the text
   }
 };
 

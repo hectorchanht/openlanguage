@@ -46,6 +46,11 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: node .tests/watch.mjs ${{ needs.site.outputs.base }}
+      - name: Is it OpenMusic itself?
+        if: failure()
+        run: |
+          curl -s https://openmusic.lol/cdn-cgi/trace | grep -E 'colo|loc'
+          for u in 'api/auth/session' 'api/netease/search?id=lemon&limit=2'; do curl -s -m 20 -o body -w "$u %{http_code} %{time_total}s " "https://openmusic.lol/$u"; head -c 150 body; echo; done
   browser:
     needs: site
     if: github.event.schedule != '23 */6 * * *'

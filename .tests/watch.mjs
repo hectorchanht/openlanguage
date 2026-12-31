@@ -3,8 +3,8 @@
 const BASE = process.argv[2] ?? 'https://openlanguage.dawnstudio.app';
 const FOUNDING = '3396263335', QQ = 'qq:003OUlho2HcRHC';
 const need = (ok, why) => { if (!ok) throw new Error(why); };
-const get = async (path, init) => { const res = await fetch(BASE + path, { ...init, signal: AbortSignal.timeout(25_000) }); return { status: res.status, body: await res.json().catch(() => null) }; };
-const ok = async (path, init) => { const r = await get(path, init); need(r.status === 200, `${path.split('?')[0]} answered ${r.status}`); return r.body; };
+const get = async (path, init) => { const res = await fetch(BASE + path, { ...init, signal: AbortSignal.timeout(25_000) }); return { status: res.status, body: await res.json().catch(() => null), at: res.headers.get('cf-ray')?.split('-')[1] }; };
+const ok = async (path, init) => { const r = await get(path, init); need(r.status === 200, `${path.split('?')[0]} answered ${r.status} at ${r.at} (${r.body?.why ?? r.body?.error ?? 'no reason'})`); return r.body; };
 async function plays(song) {
   need(/\[\d\d:\d\d/.test(song.lrc), 'no timed lyrics');
   const tried = await Promise.all([song.audio, song.backup].filter(Boolean).map((u) => fetch(u, { headers: { range: 'bytes=0-999' }, signal: AbortSignal.timeout(25_000) }).then((r) => r.ok && /audio|octet/.test(r.headers.get('content-type')), () => false)));
