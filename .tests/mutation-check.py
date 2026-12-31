@@ -20,7 +20,7 @@ WHO, ACCOUNT, LEARNER = "functions/api/_account.js", "functions/api/account.js",
 SEARCH, SONG, GLOSS = "functions/api/search.js", "functions/api/song.js", "functions/api/gloss.js"
 SUITE = {GATE: ".tests/check-site-live.test.mjs", CHROME: ".tests/dawn-chrome.test.mjs",
          EDGE: ".tests/publish.test.mjs", ROUTES: ".tests/publish.test.mjs", ICONS: ".tests/build-icons.test.mjs",
-         **{f: ".tests/learn.test.mjs" for f in (READING, VOICE, CORE, TRAD)},
+         **{f: ".tests/learn.test.mjs" for f in (READING, VOICE, TRAD)}, CORE: ".tests/learn.test.mjs .tests/sync.test.mjs",
          **{f: ".tests/sync.test.mjs" for f in (SYNC, WHO, ACCOUNT, LEARNER)},
          **{f: ".tests/versions.test.mjs" for f in (VERSIONS, LOOP)},
          **{f: ".tests/api.test.mjs" for f in (SEARCH, SONG, GLOSS)}}
@@ -108,7 +108,7 @@ BREAKS = [
 
 def red(repo, suite):
     try:
-        return subprocess.run(["node", "--test", suite], cwd=repo, capture_output=True, timeout=60).returncode != 0
+        return subprocess.run(["node", "--test", *suite.split()], cwd=repo, capture_output=True, timeout=60).returncode != 0
     except subprocess.TimeoutExpired:
         return True  # a break that hangs the code is caught too
 
