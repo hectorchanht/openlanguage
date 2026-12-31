@@ -2,11 +2,11 @@
  "_doc": "Non-schema stores of this repo (platform-separation gate, agent-board tools/platform-separation; canon Dawn-App-Playbook §A). One line per store found in shipped code. Each store takes one verdict: \"ok\": \"<why it holds no platform data>\", \"single\": \"<platform>\", or \"source\": {\"field\": \"source\", \"required\": true} / {\"keyPrefix\": \"uid\", \"sep\": \":\"}. Dawn shared-layer stores live in shared-stores.json, not here. Re-draft: node tools/platform-separation/gate.js declare <repo>.",
  "stores": [
  {"kind":"localStorage","name":"lang","file":"index.html:145","ok":"UI language preference"},
- {"kind":"localStorage","name":"dawn-theme","file":"app/app.js:18","ok":"shared Dawn theme preference"},
+ {"kind":"localStorage","name":"dawn-theme","file":"app/app.js:21","ok":"shared Dawn theme preference"},
  {"kind":"localStorage","name":"dawn-learner-v1","file":"app/core.js","ok":"learning record of this browser; every item id starts with its music source (netease:<song>:<line>)"},
  {"kind":"localStorage","name":"openlanguage-v1-prefs","file":"app/app.js","ok":"display, speed and timing preferences"},
  {"kind":"localStorage","name":"dawn-learner-owner","file":"app/sync.js","ok":"which account the record in this browser belongs to: <account system>:<user id>"},
  {"kind":"localStorage","name":"dawn-learner-v1@","file":"app/sync.js","ok":"the record of another account used in this browser, put aside until it signs in again; keyed by owner"},
- {"kind":"d1","name":"LEARNERS","file":"wrangler.jsonc","ok":"one learning record per learner, keyed <account system>:<user id>; every item id starts with its music source"}
+ {"kind":"localStorage","name":"lang","file":"app/lang.js:4","ok":"UI language preference, shared by the two pages"}
  ]
 }

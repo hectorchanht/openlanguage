@@ -1,8 +1,8 @@
 // Are the live /api/* answers still what the page needs? Run by .github/workflows/watch.yml; no install.
-//   node .tests/watch.mjs [base URL]     exit 1 = something a learner needs is broken
+//   node .tests/watch.mjs [base URL] [--json]     exit 1 = something a learner needs is broken; 75 = could not check
 // openmusic.lol has Cloudflare's Bot Fight Mode on, which judges the visitor's address even through our Functions.
 // An address it challenges (every GitHub runner, some VPNs) cannot check the music: those lines say "not checked".
-const BASE = process.argv[2] ?? 'https://openlanguage.dawnstudio.app';
+const args = process.argv.slice(2), BASE = args.find((a) => a !== '--json') ?? 'https://openlanguage.dawnstudio.app';
 const FOUNDING = '3396263335', QQ = 'qq:003OUlho2HcRHC';
 const need = (ok, why) => { if (!ok) throw new Error(why); };
 const get = async (path, init) => { const res = await fetch(BASE + path, { ...init, signal: AbortSignal.timeout(25_000) }); return { status: res.status, body: await res.json().catch(() => null), at: res.headers.get('cf-ray')?.split('-')[1] }; };
@@ -29,6 +29,8 @@ const results = await Promise.all(Object.entries(CHECKS).map(async ([name, run])
     try { await run(); return [name, null]; } catch (e) { if (i === 2) return [name, e.message]; await new Promise((f) => setTimeout(f, 8000)); }
   }
 }));
-const CI = process.env.GITHUB_ACTIONS;
-for (const [name, why, skipped] of results) console.log(skipped ? `${CI ? '::warning title=not checked::' : 'not checked: '}${name}: OpenMusic challenges this address` : why ? `${CI ? '::error title=watch::' : 'FAIL '}${name}: ${why}` : `ok   ${name}`);
-process.exitCode = results.some(([, why]) => why) ? 1 : 0;
+const CI = process.env.GITHUB_ACTIONS, failed = results.filter(([, why]) => why).map(([name, why]) => `${name}: ${why}`);
+const online = !failed.length || await fetch('https://www.cloudflare.com/cdn-cgi/trace', { signal: AbortSignal.timeout(10_000) }).then((r) => r.ok, () => false);
+if (args.includes('--json')) console.log(JSON.stringify({ ok: !failed.length && !challenged, checkedAt: new Date().toISOString(), base: BASE, checked: results.filter((r) => !r[2]).length, failed, error: !online ? 'this machine is offline' : failed.join('; ') || (challenged ? 'OpenMusic challenges this address' : null) }));
+else for (const [name, why, skipped] of results) console.log(skipped ? `${CI ? '::warning title=not checked::' : 'not checked: '}${name}: OpenMusic challenges this address` : why ? `${CI ? '::error title=watch::' : 'FAIL '}${name}: ${why}` : `ok   ${name}`);
+process.exitCode = !online ? 75 : failed.length ? 1 : challenged && args.includes('--json') ? 75 : 0;

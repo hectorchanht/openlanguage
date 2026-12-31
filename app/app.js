@@ -160,9 +160,12 @@ function drawResults() {
 const lineRow = (it) => h('li', {}, h('a', { class: 'row', href: songUrl(it.data, it.data.text), onclick: (e) => go(e, it.data, it.data.text) },
   h('span', { class: 'row-text' }, h('strong', { lang: it.data.tag }, it.data.text), h('span', { class: 'muted' }, it.data.title)), pill(it)));
 
+/** The record is shared with OpenAcademy, whose cards have no song to open here. */
+const isLine = (it) => Boolean(it.data?.song && it.data.text);
+
 function drawHome() {
-  const now = Date.now(), due = core.dueItems(record, now);
-  const known = Object.entries(record.items).map(([id, it]) => ({ id, ...it })).filter((it) => it.card.reps > 0 && !core.isDue(it, now));
+  const now = Date.now(), due = core.dueItems(record, now).filter(isLine);
+  const known = Object.entries(record.items).map(([id, it]) => ({ id, ...it })).filter((it) => isLine(it) && it.card.reps > 0 && !core.isDue(it, now));
   const field = h('input', { id: 'q', type: 'search', name: 'q', autocomplete: 'off', enterkeyhint: 'search', maxlength: 100, value: view.draft ?? view.query, oninput: () => { view.draft = field.value; } });
   const button = h('button', { class: 'btn btn-primary', type: 'submit' }, t('search'));
   put(app,

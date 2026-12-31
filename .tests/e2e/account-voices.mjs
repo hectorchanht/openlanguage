@@ -65,8 +65,11 @@ await p.fill('#email', 'a@example.com'); await p.click('#account button[type=sub
 await p.fill('#code', '000000'); await p.click('#account button[type=submit]'); await p.waitForSelector('#account [role=alert]'); log('wrong code: ' + await p.textContent('#account [role=alert]'));
 await p.fill('#code', '123456'); await p.click('#account button[type=submit]'); await p.waitForSelector('#account .pill-known'); await fits(p, 'signed in'); await snap(p, 'a5-in');
 assert.equal(Object.keys(cloud.record.items).length, 1, 'the line learned before signing in is saved');
+// a card learned in OpenAcademy lives in the same record: kept, and not listed as a song here
+cloud.record.items['unix:pipe'] = { ...Object.values(cloud.record.items)[0], data: { deck: 'unix' } }; cloud.rev++;
 const q = await open(); await q.goto(BASE + '/learn'); await q.waitForSelector('#email'); await enter(q);
-assert.equal(await q.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('dawn-learner-v1')).items).length), 1); log('second device has the record');
+assert.equal(await q.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('dawn-learner-v1')).items).length), 2); await fits(q, 'home with a card of OpenAcademy');
+assert.equal(await q.locator('a.row[href*="song="]').evaluateAll((x) => x.filter((a) => /undefined/.test(a.href)).length), 0); log('second device has the record');
 // a failure is said, and signing out does not lose anything
 cloud.down = true; await p.locator('#account .btn').last().click(); await p.waitForSelector('#account [role=alert]'); assert.ok(await p.locator('#account .pill-failed').count()); await fits(p, 'failed'); await snap(p, 'a6-failed');
 cloud.down = false; await p.locator('#account .btn').last().click(); await p.waitForSelector('#email');
