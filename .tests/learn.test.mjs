@@ -183,7 +183,7 @@ test('core: minutes to the first pass are kept once', () => {
 });
 
 test('core: a record survives storage; broken parts are dropped, not the rest', () => {
-  let r = core.pin(core.meet(core.emptyRecord(), 'a', { t: 'x' }, T0), '空', 'くう');
+  let r = core.pin(core.meet(core.emptyRecord(), 'a', { t: 'x' }, T0), '空', 'くう', T0);
   [r] = passTimes(r, PASS_STREAK, T0);
   assert.deepEqual(core.parseRecord(JSON.stringify(r)), r);
   const dirty = JSON.parse(JSON.stringify(r));

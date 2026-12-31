@@ -291,7 +291,7 @@ function wordPanel(s, ja) {
     ja && s.variants.length ? h('fieldset', {}, h('legend', {}, t('readings')),
       s.variants.length > 1 ? h('p', { class: 'muted' }, t('readingsNote')) : null,
       h('div', { class: 'choices' }, s.variants.map((v) => h('label', { class: 'choice' },
-        h('input', { type: 'radio', name: 'reading', checked: v === s.chosen, onchange: () => { setRecord(core.pin(record, s.surface, v)); render(); } }), h('span', { lang: 'ja' }, v))))) : null,
+        h('input', { type: 'radio', name: 'reading', checked: v === s.chosen, onchange: () => { setRecord(core.pin(record, s.surface, v, Date.now())); render(); } }), h('span', { lang: 'ja' }, v))))) : null,
     h('a', { class: 'link', href: dictionary(s.surface, ja), target: '_blank', rel: 'noopener' }, t('dictionary')));
 }
 

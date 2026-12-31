@@ -1,0 +1,18 @@
+// Cloudflare Pages settings. This file is the source of truth: the dashboard cannot change what is here.
+// Previews (every branch except main) use their own database, so a branch never touches a learner's record.
+// Migrations: README.md, "資料".
+{
+  "name": "openlanguage",
+  "pages_build_output_dir": ".",
+  "compatibility_date": "2026-11-30",
+  "d1_databases": [
+    { "binding": "LEARNERS", "database_name": "openlanguage-learner", "database_id": "410428c4-082f-40be-9151-058dce78dd72", "migrations_dir": "migrations" }
+  ],
+  "env": {
+    "preview": {
+      "d1_databases": [
+        { "binding": "LEARNERS", "database_name": "openlanguage-learner-preview", "database_id": "341dd301-d435-41b2-9073-891d277e491a", "migrations_dir": "migrations" }
+      ]
+    }
+  }
+}
