@@ -15,10 +15,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GATE, CHROME = ".smoke/check-site.py", "scripts/dawn-chrome.mjs"
 EDGE, ROUTES, ICONS = "functions/_middleware.js", "_routes.json", "scripts/build-icons.mjs"
 READING, VOICE, CORE, TRAD = "app/reading.js", "app/gate.js", "app/core.js", "app/trad.js"
+SYNC, VERSIONS, LOOP = "app/sync.js", "app/versions.js", "app/loop.js"
+WHO, ACCOUNT, LEARNER = "functions/api/_account.js", "functions/api/account.js", "functions/api/learner.js"
 SEARCH, SONG, GLOSS = "functions/api/search.js", "functions/api/song.js", "functions/api/gloss.js"
 SUITE = {GATE: ".tests/check-site-live.test.mjs", CHROME: ".tests/dawn-chrome.test.mjs",
          EDGE: ".tests/publish.test.mjs", ROUTES: ".tests/publish.test.mjs", ICONS: ".tests/build-icons.test.mjs",
          **{f: ".tests/learn.test.mjs" for f in (READING, VOICE, CORE, TRAD)},
+         **{f: ".tests/sync.test.mjs" for f in (SYNC, WHO, ACCOUNT, LEARNER)},
+         **{f: ".tests/versions.test.mjs" for f in (VERSIONS, LOOP)},
          **{f: ".tests/api.test.mjs" for f in (SEARCH, SONG, GLOSS)}}
 # (file, exact text that occurs once, replacement)
 BREAKS = [
@@ -50,8 +54,6 @@ BREAKS = [
     (ROUTES, '    "/404",\n', '    "/404",\n    "/README.md",\n'),
     (ICONS, "0xedb88320", "0xedb88321"),
     (ICONS, "head[8] = 8; head[9] = 2", "head[8] = 8; head[9] = 6"),
-    (READING, "return inflect(annotateLine(text, tables), tables)", "return annotateLine(text, tables)"),
-    (READING, "parseLRC(dotStamps(lrc))", "parseLRC(lrc)"),
     (READING, "!CREDIT.test(l.text)", "true"),
     (READING, "main[main.length - 1].time === l.time", "false"),
     (READING, "song === 'ja' && [...text]", "true || [...text]"),
@@ -62,19 +64,45 @@ BREAKS = [
     (VOICE, "hiragana(String(text)", "(String(text)"),
     (CORE, "streak < need", "streak < 1"),
     (CORE, "...(due ? rate(it, Rating.Good, now) : it)", "...rate(it, Rating.Good, now)"),
-    (CORE, "{ ...it, streak: 0 }), event: 'miss'", "it), event: 'miss'"),
+    (CORE, "{ ...it, at: now, streak: 0 }), event: 'miss'", "it), event: 'miss'"),
     (CORE, "firstPassMs: it.firstPassMs ?? it.ms", "firstPassMs: it.ms"),
     (CORE, "Rating.Again", "Rating.Easy"),
     (CORE, "if (card && isObject(it.data))", "if (isObject(it?.data))"),
+    (CORE, "[(i) => i.at, ", "["),
+    (CORE, "theirs > mine ||", "true ||"),
+    (CORE, "Math.max(a.ms, b.ms)", "a.ms + b.ms"),
     (TRAD, "let n = Math.min(MAX_PHRASE, text.length - i)", "let n = 1"),
     (SEARCH, "res.ok ? await res.json() : null", "[]"),
     (SEARCH, ".replace(/^http:/, 'https:')", ""),
     (SEARCH, "songs.length ? 'public, max-age=300' : 'no-store'", "'public, max-age=300'"),
     (SONG, "if (!isSongId(id))", "if (false)"),
-    (SONG, "if (lyric.status === 'rejected') throw lyric.reason;", ""),
+    (SONG, "if (!r.ok) throw new Error(`lyrics answered ${r.status}`);", ""),
     (GLOSS, "if (from && from !== new URL(request.url).origin)", "if (false)"),
     (GLOSS, "text.length > 200", "false"),
     (GLOSS, "if (!out?.flags?.[0])", "if (!out)"),
+    (SONG, "d.song_lyric ?? ''", "''"),
+    (SEARCH, "Object.hasOwn(SOURCES, from)", "SOURCES[from]"),
+    (SYNC, "if (text !== canonical(mine)) this.set(both);", "this.set(remote);"),
+    (SYNC, "if (text === canonical(remote)) return;", ""),
+    (SYNC, "      theirs = answer;", "      return;"),
+    (SYNC, "this.again = true; return", "return"),
+    (SYNC, "    if (before) {", "    if (false) {"),
+    (SYNC, "if (!await this.sync()) throw new Error('not-saved');", ""),
+    (SYNC, "if (e.status === 401) this.user = null;", ""),
+    (WHO, "if (!res.ok) throw new Error(`session answered ${res.status}`);", "if (!res.ok) return null;"),
+    (WHO, "HttpOnly; ", ""),
+    (WHO, "|| DOORS.includes(from)", "|| from?.endsWith('.dawnstudio.app')"),
+    (WHO, "(read && !request.headers.get('origin'))", "!request.headers.get('origin')"),
+    (ACCOUNT, "if (wait) return", "if (false) return"),
+    (ACCOUNT, "if (token) await endSession(token)", "if (false) await endSession(token)"),
+    (LEARNER, "AND rev = ?4", "AND ?4 = ?4"),
+    (LEARNER, "ON CONFLICT (owner) DO NOTHING", "ON CONFLICT (owner) DO UPDATE SET record = excluded.record"),
+    (LEARNER, "JSON.stringify(parseRecord(JSON.stringify(body.record)))", "JSON.stringify(body.record)"),
+    (LEARNER, "text.length > MAX_CHARS", "false"),
+    (VERSIONS, "|| seen.has(who)", ""),
+    (VERSIONS, "SYNTH.test(`${r.title} ${r.artist}`)", "false"),
+    (VERSIONS, "SAME_LINE = 0.8", "SAME_LINE = 0"),
+    (LOOP, "if (after) { this.pause(); after(); return; }", ""),
 ]
 
 

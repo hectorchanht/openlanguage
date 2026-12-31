@@ -1,0 +1,68 @@
+# Is the live learning page still working? Songs, lyrics, links and translations come from other people's servers,
+# so they can break with no push here. Every 6 hours the API; once a day the whole learning loop in a real Chrome.
+name: watch
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+    - cron: '41 5 * * *'
+  workflow_dispatch:
+  push:
+    paths: ['app/**', 'functions/**', 'learn.html', '.tests/e2e/**', '.tests/watch.mjs', '.github/workflows/watch.yml', 'wrangler.jsonc']
+permissions:
+  contents: read
+concurrency:
+  group: watch-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  site:
+    # main is checked live, a branch on its own preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: base
+        run: |
+          if [ "$GITHUB_REF_NAME" = main ]; then base=https://openlanguage.dawnstudio.app; else
+            base=https://$(printf %s "$GITHUB_REF_NAME" | tr 'A-Z' 'a-z' | sed 's/[^a-z0-9]/-/g' | cut -c1-28 | sed 's/-*$//').openlanguage-26c.pages.dev; fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - name: Wait until this commit is what the site serves
+        if: github.event_name == 'push'
+        env: { BASE: '${{ steps.base.outputs.base }}' }
+        run: |
+          for i in $(seq 24); do
+            same=1
+            for f in app/app.js app/strings.js app/core.js; do curl -fsS "$BASE/$f" 2>/dev/null | cmp -s - "$f" || same=0; done
+            [ $same = 1 ] && { echo "$BASE serves this commit"; exit 0; }; sleep 10
+          done
+          echo "::error title=watch::$BASE does not serve this commit"; exit 1
+  api:
+    needs: site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node .tests/watch.mjs ${{ needs.site.outputs.base }}
+  browser:
+    needs: site
+    if: github.event.schedule != '23 */6 * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [learn, account-voices]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Learning loop
+        run: |
+          mkdir "$RUNNER_TEMP/e2e" && cp .tests/e2e/*.mjs "$RUNNER_TEMP/e2e/" && cd "$RUNNER_TEMP/e2e" && npm init -y >/dev/null && npm i --silent playwright-core@1 && mkdir shots
+          node ${{ matrix.run }}.mjs ${{ needs.site.outputs.base }} shots || node ${{ matrix.run }}.mjs ${{ needs.site.outputs.base }} shots
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'shots-${{ matrix.run }}', path: '${{ runner.temp }}/e2e/shots' }

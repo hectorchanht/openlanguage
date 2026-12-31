@@ -42,7 +42,7 @@ test('door: an upstream that is down, slow or changed answers 502, never a fake 
 test('song: gives lyrics and the direct link, and is never cached', async () => {
   upstream((u) => (u.includes('/lrc') ? new Response('[00:10.00]空') : Response.json({ url: 'https://cdn/x.mp3' })));
   const r = await get(song, '/api/song?id=12');
-  assert.deepEqual(r.body, { lrc: '[00:10.00]空', audio: 'https://cdn/x.mp3', backup: 'https://openmusic.lol/api/netease/url?id=12' });
+  assert.deepEqual(r.body, { lrc: '[00:10.00]空', audio: 'https://cdn/x.mp3', backup: 'https://openmusic.lol/api/netease/url?id=12', seconds: 0 });
   assert.equal(r.cache, 'no-store');
 });
 
@@ -59,7 +59,7 @@ test('song: lyrics that could not be fetched are an error, not a song without ly
 
 test('song: only a numeric id reaches OpenMusic', async () => {
   upstream(() => Response.json({}));
-  for (const id of ['', '1/../../x', '1&x=2', 'abc']) assert.equal((await get(song, '/api/song?id=' + encodeURIComponent(id))).status, 400, id);
+  for (const id of ['', '1/../../x', '1&x=2', 'abc', 'qq:', 'qq:../../me/sync', 'qq:0039MnYb0q&x=1', 'joox:0039MnYb0qxYhV']) assert.equal((await get(song, '/api/song?id=' + encodeURIComponent(id))).status, 400, id);
   assert.equal(asked.length, 0);
 });
 
@@ -86,4 +86,21 @@ test('gloss: other sites, long text and unknown languages are refused before any
   assert.equal((await post({ text: '空', to: 'en' }, { origin: 'https://evil.example' })).status, 403);
   for (const bad of ['{', {}, { text: 'x'.repeat(201), to: 'en' }, { text: 'x', to: 'xx' }, { text: 5, to: 'en' }]) assert.equal((await post(bad)).status, 400);
   assert.equal(asked.length, 0);
+});
+
+test('search: QQ rows carry their source in the id; an unknown source asks nobody', async () => {
+  upstream(() => Response.json([{ song_mid: '0039MnYb0qxYhV', song_title: 'A', singer_name: 'B' }, { song_mid: '../x' }, null]));
+  assert.deepEqual((await get(search, '/api/search?q=x&from=qq')).body.songs, [{ id: 'qq:0039MnYb0qxYhV', title: 'A', artist: 'B', cover: null, seconds: 0 }]);
+  assert.equal(asked[0].url, 'https://openmusic.lol/api/qq/search?msg=x');
+  assert.equal((await get(search, '/api/search?q=x&from=constructor')).status, 400);
+  assert.equal(asked.length, 1);
+});
+
+test('song: a QQ song gets its lyrics and length from the details and its link by title and singer', async () => {
+  const detail = { song_title: 'A & B', singer_name: 'C', song_play_time: 215, song_lyric: '[00:10.00]空' };
+  upstream((u) => Response.json(u.includes('/qq/detail') ? detail : { url: 'https://cdn/q.mp3' }));
+  assert.deepEqual((await get(song, '/api/song?id=qq:0039MnYb0qxYhV')).body, { lrc: '[00:10.00]空', audio: 'https://cdn/q.mp3', backup: null, seconds: 215 });
+  assert.deepEqual(asked.map((a) => a.url), ['https://openmusic.lol/api/qq/detail?mid=0039MnYb0qxYhV', 'https://openmusic.lol/api/jbsou/resolve?type=qq&id=0039MnYb0qxYhV&title=A+%26+B&artist=C']);
+  upstream(() => Response.json({ error: 'changed' }));
+  assert.equal((await get(song, '/api/song?id=qq:0039MnYb0qxYhV')).status, 502);
 });

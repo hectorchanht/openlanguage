@@ -24,6 +24,7 @@ test('versions: the line is found by its sound; a different line is not offered'
   const lines = [{ text: 'そらがみえる', start: 1 }, { text: '思いだすよ', start: 5 }];
   assert.equal(sameLine('想いだすよ', lines, kana).start, 5);
   assert.equal(sameLine('まったくちがう', lines, kana), null);
+  assert.equal(sameLine('そらがきれい', lines, kana), null, 'half the sounds is another line');
   assert.equal(sameLine('x', [], kana), null);
 });
 

@@ -16,4 +16,5 @@ export const door = (handler) => async (ctx) => {
   }
 };
 
-export const isSongId = (id) => /^\d{1,15}$/.test(id ?? '');
+/** A Netease id is a bare number, as in every saved record so far; a QQ id is `qq:<mid>`. */
+export const isSongId = (id) => /^(\d{1,15}|qq:[0-9A-Za-z]{10,20})$/.test(id ?? '');

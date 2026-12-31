@@ -47,7 +47,7 @@ let session = null; // the microphone, while it listens
 const uiLang = () => (document.documentElement.lang === 'zh-Hant' ? 'zh' : 'en');
 const t = (k, ...a) => { const s = STR[uiLang()][k]; return typeof s === 'function' ? s(...a) : s; };
 const day = (d) => new Intl.DateTimeFormat(uiLang() === 'zh' ? 'zh-HK' : 'en', { month: 'short', day: 'numeric', weekday: 'short' }).format(d);
-const itemId = (songId, text) => `netease:${songId}:${text}`;
+const itemId = (songId, text) => `${songId.includes(':') ? '' : 'netease:'}${songId}:${text}`; // starts with the music source
 
 // ---------------------------------------------------------------- DOM helpers (text only: lyrics and titles are other people's words)
 function h(tag, props = {}, ...kids) {
@@ -125,16 +125,25 @@ async function search(q) {
   const run = ++searchRun;
   const home = Object.assign(view, { query: q, status: 'loading', results: null });
   drawResults();
-  let next;
-  try { next = { status: 'done', results: (await api(`/api/search?q=${encodeURIComponent(q)}`)).songs }; } catch { next = { status: 'error', results: null }; }
-  if (run !== searchRun) return;
-  Object.assign(home, next); // kept for Back, even when a song is open by now
-  if (view === home) drawResults();
+  // Two sources side by side: the first to answer is shown at once, the other adds to it. Netease stays on top.
+  const found = {};
+  let open = SOURCES.length;
+  await Promise.all(SOURCES.map(async (from) => {
+    try { found[from] = await searchIn(from, q); } catch { /* the other source may still answer */ }
+    open--;
+    if (run !== searchRun) return;
+    const songs = SOURCES.flatMap((x) => found[x] ?? []), failed = !Object.keys(found).length;
+    // kept for Back, even when a song is open by now
+    Object.assign(home, { status: open && !songs.length ? 'loading' : failed ? 'error' : 'done', more: open > 0, results: failed ? null : songs });
+    if (view === home) drawResults();
+  }));
 }
+const SOURCES = ['netease', 'qq'];
+const searchIn = async (from, q) => (await api(`/api/search?q=${encodeURIComponent(q)}&from=${from}`)).songs;
 
 const songRow = (s) => h('li', {}, h('a', { class: 'row', href: songUrl(s), onclick: (e) => go(e, s) },
   s.cover ? h('img', { src: s.cover, alt: '', width: 48, height: 48, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }) : null,
-  h('span', { class: 'row-text' }, h('strong', {}, s.title), h('span', { class: 'muted' }, s.artist)),
+  h('span', { class: 'row-text' }, h('strong', {}, s.title), h('span', { class: 'muted' }, String(s.id).startsWith('qq:') ? `${s.artist} · QQ` : s.artist)),
   s.seconds ? h('span', { class: 'muted num' }, `${Math.floor(s.seconds / 60)}:${String(Math.floor(s.seconds % 60)).padStart(2, '0')}`) : null));
 
 function drawResults() {
@@ -145,7 +154,7 @@ function drawResults() {
   else if (view.status === 'loading') put(box, h('h2', {}, t('results')), skeleton(5, 'skeleton-row'));
   else if (view.status === 'error') put(box, h('p', { class: 'notice', role: 'alert' }, t('offline')), h('button', { class: 'btn', onclick: (e) => busy(e.currentTarget, () => search(view.query)) }, t('retry')));
   else if (!view.results.length) put(box, h('p', { class: 'notice' }, t('noResults')));
-  else put(box, h('h2', {}, t('results')), h('ul', { class: 'rows' }, view.results.map(songRow)));
+  else put(box, h('h2', {}, t('results')), h('ul', { class: 'rows' }, view.results.map(songRow)), view.more ? skeleton(1, 'skeleton-row') : null);
 }
 
 const lineRow = (it) => h('li', {}, h('a', { class: 'row', href: songUrl(it.data, it.data.text), onclick: (e) => go(e, it.data, it.data.text) },
@@ -236,6 +245,7 @@ async function openSong(song, wantedLine) {
   try {
     const [data] = await Promise.all([api(`/api/song?id=${song.id}`), loadReadings()]);
     if (view !== mine) return;
+    song.seconds ||= data.seconds;
     const lines = songLines(data.lrc, song.seconds);
     const main = songLang(lines);
     Object.assign(view, { status: lines.length ? 'ready' : 'empty', lines: lines.map((l) => ({ ...l, lang: lineLang(l.text, main) })) });
@@ -387,13 +397,15 @@ async function findVoices(line) {
   drawVoices();
   try {
     const lang = langOf(line), kana = (x) => kanaOf(readLine(x, lang, tables, record.pins));
-    const { songs } = await api(`/api/search?q=${encodeURIComponent(song.title.replace(/[(（].*$/, '').trim() || song.title)}`);
+    const asked = await Promise.allSettled(SOURCES.map((from) => searchIn(from, song.title.replace(/[(（].*$/, '').trim() || song.title)));
+    if (asked.every((a) => a.status === 'rejected')) throw asked[0].reason;
+    const songs = asked.flatMap((a) => a.value ?? []);
     let answered = 0;
     const others = otherVersions(song, songs).slice(0, VOICES);
     const found = await Promise.all(others.map(async (v) => {
       const data = await api(`/api/song?id=${v.id}`).catch(() => null);
       if (data) answered++;
-      const same = data && sameLine(line.text, songLines(data.lrc, v.seconds), kana);
+      const same = data && sameLine(line.text, songLines(data.lrc, v.seconds || data.seconds), kana);
       return same && { artist: v.artist, title: v.title, line: same, links: [data.audio, data.backup] };
     }));
     if (others.length && !answered) throw new Error('no version answered');
@@ -554,7 +566,7 @@ function render() {
 function route() {
   const p = new URLSearchParams(location.search), id = p.get('song');
   stopListening();
-  if (/^\d{1,15}$/.test(id ?? '')) {
+  if (/^(\d{1,15}|qq:[0-9A-Za-z]{10,20})$/.test(id ?? '')) {
     openSong({ id, title: p.get('t') ?? '', artist: p.get('a') ?? '', seconds: Number(p.get('d')) || 0 }, p.get('line'));
     return;
   }
