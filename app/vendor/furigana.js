@@ -1,4 +1,4 @@
-// hectorchanht/openmusic src/lib/services/furigana.ts at 12ba7710, types removed. Built by scripts/vendor.mjs.
+// hectorchanht/openmusic src/lib/services/furigana.ts at 44fdeea3, types removed. Built by scripts/vendor.mjs.
 // furigana — LOCAL-NATIVE Japanese reading annotation (quick-261120-furi).
 //
 // Hector's ruling (spec Addenda 4–5, 2026-11-20): the readings engine belongs

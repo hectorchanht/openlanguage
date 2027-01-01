@@ -1,4 +1,4 @@
-// hectorchanht/openmusic src/lib/services/lrc.ts at 12ba7710, types removed. Built by scripts/vendor.mjs.
+// hectorchanht/openmusic src/lib/services/lrc.ts at 44fdeea3, types removed. Built by scripts/vendor.mjs.
 // Pure lyric + quality utilities ported VERBATIM from the monolith (DATA-01).
 //   parseLRC          ← legacy/index.html:2517-2533
 //   inferQualityFromUrl ← legacy/index.html:1747-1758
@@ -551,6 +551,26 @@ export function splitParenLines(lines             )              {
 		}
 	}
 	return out;
+}
+
+/**
+ * Does Replace mode hide line `i`, an original whose translation came WITH the lyric file (a
+ * bracketed clause or its own row at the same timestamp)? The one rule for the pane and the Nowbar.
+ *
+ * Only while lyrics translation is ON: the mode picker is on screen only then, so with translation
+ * off the stored mode (default 'replace') must do nothing, or a Japanese song shows its Chinese
+ * alone with no control to bring the Japanese back. And only when the translation itself is shown
+ * on that surface (`siblingShown`), or the moment would be blank.
+ */
+export function hiddenByReplace(
+	lines             ,
+	i        ,
+	o
+)          {
+	if (o.mode !== 'replace' || !o.translationOn || !o.siblingShown) return false;
+	const l = lines[i];
+	if (l.fromParen || l.isTranslation) return false;
+	return lines.some((s) => s.time === l.time && (s.fromParen || s.isTranslation));
 }
 
 /**

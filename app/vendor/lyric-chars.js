@@ -1,4 +1,4 @@
-// hectorchanht/openmusic src/lib/services/lyric-chars.ts at 12ba7710, types removed. Built by scripts/vendor.mjs.
+// hectorchanht/openmusic src/lib/services/lyric-chars.ts at 44fdeea3, types removed. Built by scripts/vendor.mjs.
 // lyric-chars — THE CHARACTER LAYER (quick-261122-ugcb4, UGC lyrics B4, brief §2.4–2.5). Pure.
 //
 // Every character of a line has a START and an END inside the line's [start, end] window.
