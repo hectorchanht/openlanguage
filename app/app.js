@@ -169,11 +169,14 @@ function go(e, s, line) {
   route();
 }
 
+/** What /api/song needs: the id, and what is known of the song so it can be found elsewhere. */
+const songData = (s) => api(`/api/song?${new URLSearchParams({ id: s.id, t: s.title, a: s.artist, d: s.seconds || 0 })}`);
+
 async function openSong(song, wantedLine) {
   const mine = view = { name: 'song', song, status: 'loading', lines: null, at: -1, word: null, result: null, meaning: null, home: view.name === 'home' ? view : view.home };
   render(); scrollTo(0, 0);
   try {
-    const [data] = await Promise.all([api(`/api/song?id=${song.id}`), loadReadings()]);
+    const [data] = await Promise.all([songData(song), loadReadings()]);
     if (view !== mine) return;
     song.seconds ||= data.seconds;
     const lines = songLines(data.lrc, song.seconds);
@@ -332,7 +335,7 @@ async function findVoices(line) {
     let answered = 0;
     const others = otherVersions(song, songs).slice(0, VOICES);
     const found = await Promise.all(others.map(async (v) => {
-      const data = await api(`/api/song?id=${v.id}`).catch(() => null);
+      const data = await songData(v).catch(() => null);
       if (data) answered++;
       const same = data && sameLine(line.text, songLines(data.lrc, v.seconds || data.seconds), kana);
       return same && { artist: v.artist, title: v.title, line: same, links: [data.audio, data.backup] };

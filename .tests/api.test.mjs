@@ -52,6 +52,44 @@ test('song: no direct link still plays through the backup; untimed text is no ly
   assert.deepEqual([r.status, r.body.lrc, r.body.audio], [200, '', null]);
 });
 
+const LOST = '/api/song?' + new URLSearchParams({ id: '12', t: 'ロストライン', a: '茉ひる/Billy Choi', d: '198' });
+const KUWO = { rid: '7', name: 'ロストライン by 茉ひる & Billy Choi', artist: '茉ひる&Billy Choi', duration: 198 };
+/** Netease's own resolver is dead; JBSou's file has `bytes`; Kuwo finds `rows`. */
+const deadNetease = (bytes, rows) => upstream((u) => {
+  if (u.includes('/lrc')) return new Response('[00:10.00]空');
+  if (u.includes('/stream-url')) return Response.json({ error: 'unavailable' }, { status: 404 });
+  if (u.includes('/jbsou/')) return Response.json({ url: 'https://m702.music.126.net/x.mp3' });
+  if (u.includes('.music.126.net/')) return new Response('x', { status: 206, headers: { 'content-range': `bytes 0-0/${bytes}` } });
+  if (u.includes('/kuwo/search')) return Response.json({ data: rows });
+  if (u.includes('/kuwo/detail?')) return Response.json({ data: { url: `https://car.kuwo.cn/${new URL(u).searchParams.get('id')}.flac` } });
+  throw new Error('unexpected ' + u);
+});
+
+test('song: no Netease link → the same id through JBSou when that file is the whole song', async () => {
+  deadNetease(4_000_000, [KUWO]);
+  assert.equal((await get(song, LOST)).body.audio, 'https://m702.music.126.net/x.mp3');
+});
+
+test('song: a 30 s clip is not the song; the same recording comes from Kuwo', async () => {
+  deadNetease(480_813, [{ ...KUWO, rid: '1', duration: 240 }, { ...KUWO, rid: '2', artist: 'someone' }, { ...KUWO, rid: '3', name: 'ロストライン (伴奏)' }, { ...KUWO, rid: '4', name: 'My Home' }, KUWO]);
+  assert.equal((await get(song, LOST)).body.audio, 'https://car.kuwo.cn/7.flac');
+});
+
+test('song: with no whole file of the same recording there is no link, never a wrong one; lyrics still come', async () => {
+  deadNetease(480_813, [{ ...KUWO, duration: 240 }]);
+  const { body } = await get(song, LOST);
+  assert.deepEqual([body.audio, body.lrc], [null, '[00:10.00]空']);
+});
+
+test('song: a working Netease link asks nobody else, and neither does a song known only by its id', async () => {
+  upstream((u) => (u.includes('/lrc') ? new Response('[00:10.00]空') : Response.json({ url: 'https://cdn/x.mp3' })));
+  await get(song, LOST);
+  assert.equal(asked.length, 2);
+  deadNetease(4_000_000, [KUWO]); asked = [];
+  assert.equal((await get(song, '/api/song?id=12')).body.audio, null);
+  assert.equal(asked.length, 2);
+});
+
 test('song: lyrics that could not be fetched are an error, not a song without lyrics', async () => {
   upstream((u) => (u.includes('/lrc') ? new Response('x', { status: 500 }) : Response.json({ url: 'https://cdn/x.mp3' })));
   assert.equal((await get(song, '/api/song?id=12')).status, 502);
