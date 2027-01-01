@@ -10,5 +10,6 @@
   "private": [
     "wrangler.jsonc"
   ],
-  "public": {}
+  "public": {},
+  "offline": true
 }
