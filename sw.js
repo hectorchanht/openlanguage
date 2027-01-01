@@ -14,6 +14,7 @@ self.DAWN_OFFLINE = [
   "/app/strings.js",
   "/app/sync.js",
   "/app/take.js",
+  "/app/titles.js",
   "/app/trad.js",
   "/app/vendor/furigana.js",
   "/app/vendor/kanji.json",

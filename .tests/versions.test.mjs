@@ -1,7 +1,8 @@
 // The same line in other voices: which search results count, and which line of theirs is ours. Offline.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { otherVersions, plainTitle, sameLine } from '../app/versions.js';
+import { otherVersions, sameLine } from '../app/versions.js';
+import { plainTitle } from '../app/titles.js';
 import { LineLoop } from '../app/loop.js';
 
 const row = (id, title, artist) => ({ id, title, artist });

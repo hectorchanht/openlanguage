@@ -21,3 +21,4 @@ symptoms: openlanguage-live ok is false expected true, the founding song has lin
 - Kuwo gives FLAC (30–46 MB) whatever `level` asks for, so it is the second choice.
 - The lines are timed to Netease's recording. Another version of the song has other times: never relax the length check to get a green.
 - The board runs the `watch.mjs` of the main checkout, `~/repos/openlanguage`: after a push, merge `origin/main` there.
+- `functions/` may import from `app/` only files without the furigana engine (it cannot be bundled): `npx wrangler pages functions build --outdir <temp>` shows it before the push.

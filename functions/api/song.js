@@ -2,7 +2,7 @@
 // t, a and d are what the page already shows; they find a Netease song elsewhere when Netease gives no link.
 // `audio` is the source's own signed link (it expires, so it is never cached); `backup` plays through OpenMusic.
 import { ask, door, isSongId, json } from './_openmusic.js';
-import { NO_VOICE, plainTitle } from '../../app/versions.js';
+import { NO_VOICE, plainTitle } from '../../app/titles.js';
 
 const text = async (r) => { if (!r.ok) throw new Error(`lyrics answered ${r.status}`); return r.text(); };
 const link = (p) => p.then((r) => r.json()).then((b) => b?.url).catch(() => null);
