@@ -8,7 +8,7 @@ symptoms: openlanguage-live ok is false expected true, the founding song has lin
 
 1. `node .tests/watch.mjs` from the Mac (GitHub's addresses are challenged). Each red line names what broke.
 2. **no link plays / only a clip plays**: ask each source for the same song and measure the file, not the status:
-   `ffprobe -v error -show_entries format=duration "<link>"`.
+   `node .tests/sources.mjs ['title singer' …]` (Netease through JBSou, QQ, Kuwo, Kugou).
    - `openmusic.lol/api/stream-url?source=netease&id=…` → 404 `unavailable` for *every* song = the Meting host (`api.qijieya.cn`) is out.
      `/api/netease/url` then answers 200 `text/html`. Since 2027-01-01 `/api/song` goes on by itself: JBSou (same id), then Kuwo.
    - Still red = those two failed as well. Check `/api/jbsou/resolve` and `/api/kuwo/search` + `/api/kuwo/detail`, then the matching rules in
