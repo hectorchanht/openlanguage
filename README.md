@@ -26,7 +26,7 @@ Dawn Studio 產品。`/` 為介紹頁；`/learn` 為學習頁：搜尋歌曲 →
 - D1 有兩個：`openlanguage-learner`（production）、`openlanguage-learner-preview`（所有 branch）。設定在 `wrangler.jsonc`。新增 `migrations/*.sql` 後，deploy 前須先套用，preview 先行：`npx wrangler d1 migrations apply LEARNERS --remote --env preview`，再 `--remote`。無 token 時，經 `dawn-infra` 的 `cf-api.yml` 執行同一 SQL，並於 `d1_migrations` 記錄檔名。只可新增，不可刪改欄位。
 - 跟着唱的錄音只留在頁面記憶體，不上傳、不儲存。
 - 聲音由瀏覽器的語音服務辨識（Chrome 為 Google，Safari 為 Apple）；本站不接收錄音。
-- 匿名使用統計（Dawn Analytics），可於學習頁底部關閉，不含歌名或歌詞；聲音核對只記語言、分數及是否通過，用以調校 `PASS_SCORE`。
+- 匿名使用統計（Dawn Analytics），可於首頁或學習頁底部關閉（同一設定），不含歌名或歌詞；聲音核對只記語言、分數及是否通過，用以調校 `PASS_SCORE`。
 - 讀音資料：JMdict 及 KANJIDIC2，EDRDG，CC BY-SA。
 
 App icon：`node scripts/build-icons.mjs` 負責繪製；`node --test test/icons.test.mjs`（每次 push 由 CI 執行）檢查已 commit 的像素：底色一體延伸至邊緣，標誌位於裁切圓之內。

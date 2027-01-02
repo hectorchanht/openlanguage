@@ -18,7 +18,9 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HTML = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 const SCRIPTS = [...HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 const LANG_JS = SCRIPTS.find((s) => s.includes('function setLang'));
-const DA_JS = SCRIPTS.find((s) => s.includes('window.DA'));
+const DA_JS = SCRIPTS.find((s) => s.includes('window.DA ='));
+const SWITCH_JS = SCRIPTS.find((s) => s.includes('statsSwitch'));
+const MARKUP = HTML.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, '');
 const ONCLICK = HTML.match(/class="[^"]*\blangbtn\b[^"]*" onclick="([^"]+)"/)[1];
 const SITE = 'https://openlanguage.dawnstudio.app';
 
@@ -178,7 +180,7 @@ test('analytics: a visit sends session_start, pageview and session_end for this 
     assert.equal(e.properties.product_type, 'site');
   }
   assert.equal(ev[1].properties.page, '/');
-  assert.equal(ev[2].properties.duration_bucket, '<60');
+  assert.equal(ev[2].properties.duration_s, '<60');
 });
 
 test('analytics: every event carries the no-IP / no-person guardrails', async () => {
@@ -274,6 +276,51 @@ test('analytics: a failed resource load (bare Event) is not reported as a JS err
   const p = page();
   p.fire('window', 'error', { type: 'error' });
   assert.equal((await p.sent()).filter((e) => e.event === 'error').length, 0);
+});
+
+// ------------------------------------------------------------------ the statistics switch
+
+function withSwitch(opts) {
+  const p = page(opts);
+  const sw = { attrs: {}, disabled: false, setAttribute: (k, v) => { sw.attrs[k] = v; }, addEventListener: (_, fn) => { sw.press = fn; } };
+  p.document.getElementById = (id) => (id === 'statsSwitch' ? sw : null);
+  vm.runInContext(SWITCH_JS, p.ctx);
+  return { ...p, sw, on: () => sw.attrs['aria-checked'] };
+}
+
+test('stats switch: the page says what it counts, in both languages, beside one labelled switch', () => {
+  assert.equal(MARKUP.match(/id="statsSwitch"/g).length, 1);
+  assert.match(MARKUP, /<button[^>]*id="statsSwitch"[^>]*role="switch"/);
+  assert.match(MARKUP, /anonymous statistics \(PostHog\)/);
+  assert.match(MARKUP, /匿名統計（PostHog）/);
+  assert.doesNotMatch(MARKUP, /no trackers/i);
+});
+
+test('stats switch: off stops collection now and after a reload, on brings it back', async () => {
+  const p = withSwitch();
+  assert.equal(p.on(), 'true');
+  p.sw.press();
+  assert.equal(p.on(), 'false');
+  const n = p.beacons.length;
+  p.fire('window', 'pagehide');
+  assert.equal(p.beacons.length, n);
+  const again = withSwitch({ storage: Object.fromEntries(p.ls.map) });
+  again.fire('window', 'pagehide');
+  assert.deepEqual([again.on(), again.beacons.length], ['false', 0]);
+  again.sw.press();
+  const back = withSwitch({ storage: Object.fromEntries(again.ls.map) });
+  back.fire('window', 'pagehide');
+  assert.equal(back.on(), 'true');
+  assert.deepEqual(names(await back.sent()), ['session_start', 'pageview', 'session_end']);
+});
+
+test('stats switch: Do Not Track reads off and cannot be turned on', () => {
+  const p = withSwitch({ dnt: '1' });
+  assert.deepEqual([p.on(), p.sw.disabled], ['false', true]);
+});
+
+test('the main button carries a data-cta id, so cta_click can fire', () => {
+  assert.match(MARKUP, /<a class="cta" href="\/learn" data-cta="learn-first-line">/);
 });
 
 // ------------------------------------------------------------------ analytics delivery + identity
@@ -403,7 +450,7 @@ test('buckets: platform by viewport width, duration by session length', async ()
     const p = page();
     p.tick(sec * 1000);
     p.fire('window', 'pagehide');
-    assert.equal((await p.sent()).at(-1).properties.duration_bucket, want, sec + ' s');
+    assert.equal((await p.sent()).at(-1).properties.duration_s, want, sec + ' s');
   }
 });
 

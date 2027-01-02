@@ -12,3 +12,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm test
+      # The analytics module is a byte-for-byte copy of the shared one. Red = run `check-inline.mjs --write` and commit.
+      - name: The analytics copies are the current shared module
+        run: |
+          git clone -q --depth 1 https://github.com/hectorchanht/dawn-analytics "$RUNNER_TEMP/dawn-analytics"
+          node "$RUNNER_TEMP/dawn-analytics/scripts/check-inline.mjs" index.html app/dawn-analytics.js

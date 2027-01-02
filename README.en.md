@@ -26,7 +26,7 @@ No build and no `npm install`; Cloudflare Pages serves this repo as it is. Needs
 - There are two databases: `openlanguage-learner` (production) and `openlanguage-learner-preview` (every branch), set in `wrangler.jsonc`. Apply a new `migrations/*.sql` before the deploy, preview first: `npx wrangler d1 migrations apply LEARNERS --remote --env preview`, then `--remote`. With no token, run the same SQL through `cf-api.yml` in `dawn-infra` and record the file name in `d1_migrations`. Only add; never drop or change a column.
 - Sing-back recordings stay in the page's memory: never uploaded, never saved.
 - Speech is recognised by the browser's own service (Google in Chrome, Apple in Safari); this site never receives a recording.
-- Anonymous usage statistics (Dawn Analytics), with a switch at the foot of the learning page; no song titles or lyrics. A voice check records only the language, the score and whether it passed, to tune `PASS_SCORE`.
+- Anonymous usage statistics (Dawn Analytics), with a switch at the foot of the front page and of the learning page (one setting); no song titles or lyrics. A voice check records only the language, the score and whether it passed, to tune `PASS_SCORE`.
 - Readings: JMdict and KANJIDIC2, EDRDG, CC BY-SA.
 
 App icons: `node scripts/build-icons.mjs` draws them; `node --test test/icons.test.mjs` (CI on every push) checks the committed pixels: one field to the edge, mark inside the crop circle.
