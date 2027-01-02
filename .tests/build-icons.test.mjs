@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { inflateSync } from 'node:zlib';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const NAMES = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png'];
+const NAMES = ['apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-512-maskable.png', 'favicon-32.png'];
 
 // Bitwise CRC-32, on purpose not the one under test.
 function crc(buf) {
@@ -43,10 +43,10 @@ test('icons: the checksum helper matches the PNG spec IEND value', () => {
 });
 
 test('icons: every committed PNG has valid checksums', () => {
-  for (const f of [...NAMES, 'favicon-32.png', 'og.png']) png(fs.readFileSync(path.join(ROOT, f)), f);
+  for (const f of [...NAMES, 'og.png']) png(fs.readFileSync(path.join(ROOT, f)), f);
 });
 
-test('icons: the command writes four valid PNGs with the committed pixels', () => {
+test('icons: the command writes the favicon and five valid PNGs with the committed pixels', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'build icons-')); // a space, as in a real checkout path
   try {
     fs.mkdirSync(path.join(dir, 'scripts'));
@@ -55,7 +55,8 @@ test('icons: the command writes four valid PNGs with the committed pixels', () =
     // The script writes only when argv[1] is its real path; macOS temp dirs are symlinks.
     const r = spawnSync(process.execPath, [fs.realpathSync(script)], { encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr);
-    assert.deepEqual(fs.readdirSync(dir).filter((f) => f !== 'scripts').sort(), [...NAMES].sort());
+    assert.deepEqual(fs.readdirSync(dir).filter((f) => f !== 'scripts').sort(), [...NAMES, 'favicon.svg', 'favicon.ico'].sort());
+    assert.equal(fs.readFileSync(path.join(dir, 'favicon.svg'), 'utf8'), fs.readFileSync(path.join(ROOT, 'favicon.svg'), 'utf8'));
     for (const f of NAMES) {
       const made = png(fs.readFileSync(path.join(dir, f)), f);
       const kept = png(fs.readFileSync(path.join(ROOT, f)), f);

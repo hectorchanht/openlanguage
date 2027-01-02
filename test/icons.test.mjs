@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
-import { ICONS, draw } from '../scripts/build-icons.mjs'
+import { ICONS, draw, svg } from '../scripts/build-icons.mjs'
 
 const read = f => readFileSync(new URL('../' + f, import.meta.url))
 const icons = JSON.parse(read('site.webmanifest')).icons
@@ -50,3 +50,10 @@ for (const i of [...icons, { src: '/apple-touch-icon.png', sizes: '180x180' }]) 
     assert.ok(src && draw(src).equals(rgb), `${file} differs from the generator: run node scripts/build-icons.mjs`)
   })
 }
+
+test('favicon.svg, favicon-32.png and favicon.ico are the same drawing', () => {
+  assert.equal(read('favicon.svg').toString(), svg(), 'favicon.svg differs from the generator: run node scripts/build-icons.mjs')
+  const small = draw({ size: 32, scale: 1 })
+  assert.ok(decode(read('favicon-32.png'), 'favicon-32.png').rgb.equals(small), 'favicon-32.png differs from the generator')
+  assert.ok(decode(read('favicon.ico').subarray(22), 'favicon.ico').rgb.equals(small), 'favicon.ico differs from the generator')
+})

@@ -2,7 +2,7 @@
   "$schema-note": "Props for the ONE shared Dawn chrome (https://dawnstudio.app/lib/dawn-chrome/v1/dawn-chrome.mjs). Edit here, then `node scripts/dawn-chrome.mjs sync`; CI runs `check`.",
   "brand": {
     "name": "OpenLanguage",
-    "logo": "/favicon-32.png",
+    "logo": "/favicon.svg",
     "href": "/"
   },
   "accent": "var(--ink-gold)",
