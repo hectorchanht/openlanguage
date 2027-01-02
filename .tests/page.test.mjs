@@ -491,6 +491,37 @@ test('BUG: the query of a relative URL is stripped from error messages',
 
 // ------------------------------------------------------------------ static wiring
 
+test('every text has both languages: EN then 繁中, same lists, and the 繁中 is Chinese', () => {
+  const parts = MARKUP.split(/(?=<(?:span|div)[^>]*\sdata-lang=")/).slice(1);
+  const langs = parts.map((t) => t.match(/data-lang="(\w+)"/)[1]);
+  assert.ok(langs.length >= 20, `only ${langs.length}`);
+  for (let i = 0; i < parts.length; i += 2) {
+    assert.deepEqual(langs.slice(i, i + 2), ['en', 'zh'], parts[i].slice(0, 120));
+    assert.match(parts[i + 1], /[\u4e00-\u9fff]/, parts[i + 1].slice(0, 120));
+    const items = (t) => (t.match(/<li>/g) || []).length;
+    assert.equal(items(parts[i + 1]), items(parts[i]), 'a list item exists in one language only: ' + parts[i].slice(0, 120));
+  }
+});
+
+test('share card: one title, description and image, and og.png has its declared size', () => {
+  const meta = (k) => {
+    const all = [...HTML.matchAll(new RegExp(`<meta (?:name|property)="${k}" content="([^"]+)"`, 'g'))];
+    assert.equal(all.length, 1, k);
+    return all[0][1];
+  };
+  const title = HTML.match(/<title>([^<]+)<\/title>/)[1];
+  for (const k of ['og:title', 'twitter:title']) assert.equal(meta(k), title, k);
+  for (const k of ['og:description', 'twitter:description']) assert.equal(meta(k), meta('description'), k);
+  for (const k of ['og:image', 'twitter:image']) assert.equal(meta(k), SITE + '/og.png', k);
+  const png = fs.readFileSync(path.join(ROOT, 'og.png'));
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [+meta('og:image:width'), +meta('og:image:height')]);
+});
+
+test('the footer links the family: OpenSchool, OpenTeacher, OpenMusic', () => {
+  const footer = MARKUP.match(/<footer[\s\S]*<\/footer>/)[0];
+  for (const n of ['openschool', 'openteacher', 'openmusic']) assert.ok(footer.includes(`href="https://${n}.dawnstudio.app/"`), n);
+});
+
 test('404.html: links home and is kept out of search results', () => {
   const nf = fs.readFileSync(path.join(ROOT, '404.html'), 'utf8');
   assert.match(nf, /<meta name="robots" content="noindex">/);
